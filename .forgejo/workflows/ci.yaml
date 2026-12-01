@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+# Fetch in a run step. actions/checkout still runs `git config --local` after
+# the step, and on this runner that exits 128 with "not in a git directory".
+# GITHUB_SERVER_URL is http://forgejo:3000, which the job container cannot
+# open. Clone the public address. The token is a one-shot http.extraheader
+# and is not written to .git/config.
+
+jobs:
+  typecheck:
+    runs-on: docker
+    steps:
+      - name: Checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GIT_DIR GIT_WORK_TREE
+          rm -rf .git
+          git init -q
+          git remote add origin "https://git.openso.de/${GITHUB_REPOSITORY}.git"
+          if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+            printf 'error missing GITHUB_TOKEN\n' >&2
+            exit 1
+          fi
+          basic="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+          if [[ -n "${GITHUB_HEAD_REF:-}" ]]; then
+            refspec="+refs/heads/${GITHUB_HEAD_REF}:refs/remotes/origin/ci"
+          else
+            refspec="+${GITHUB_REF}:refs/remotes/origin/ci"
+          fi
+          git -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --depth=1 origin "${refspec}"
+          git -c advice.detachedHead=false checkout --force refs/remotes/origin/ci
+          git rev-parse --verify HEAD >/dev/null
+      - name: Typecheck
+        run: |
+          npm ci
+          npm run typecheck
+
+  package:
+    runs-on: docker
+    steps:
+      - name: Checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GIT_DIR GIT_WORK_TREE
+          rm -rf .git
+          git init -q
+          git remote add origin "https://git.openso.de/${GITHUB_REPOSITORY}.git"
+          if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+            printf 'error missing GITHUB_TOKEN\n' >&2
+            exit 1
+          fi
+          basic="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+          if [[ -n "${GITHUB_HEAD_REF:-}" ]]; then
+            refspec="+refs/heads/${GITHUB_HEAD_REF}:refs/remotes/origin/ci"
+          else
+            refspec="+${GITHUB_REF}:refs/remotes/origin/ci"
+          fi
+          git -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --depth=1 origin "${refspec}"
+          git -c advice.detachedHead=false checkout --force refs/remotes/origin/ci
+          git rev-parse --verify HEAD >/dev/null
+      - name: Check manifest and package files
+        run: node .openso/scripts/ci/manifest.mjs
+      # The registry runs the manifest build step, so its install has to work.
+      - name: Check the runtime install
+        run: npm ci --omit=dev --ignore-scripts --dry-run
+      - name: Check the published package
+        run: npm pack --dry-run --ignore-scripts
+
+  secrets:
+    runs-on: docker
+    steps:
+      - name: Checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GIT_DIR GIT_WORK_TREE
+          rm -rf .git
+          git init -q
+          git remote add origin "https://git.openso.de/${GITHUB_REPOSITORY}.git"
+          if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+            printf 'error missing GITHUB_TOKEN\n' >&2
+            exit 1
+          fi
+          basic="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+          if [[ -n "${GITHUB_HEAD_REF:-}" ]]; then
+            refspec="+refs/heads/${GITHUB_HEAD_REF}:refs/remotes/origin/ci"
+          else
+            refspec="+${GITHUB_REF}:refs/remotes/origin/ci"
+          fi
+          git -c "http.extraheader=AUTHORIZATION: basic ${basic}" fetch --depth=1 origin "${refspec}"
+          git -c advice.detachedHead=false checkout --force refs/remotes/origin/ci
+          git rev-parse --verify HEAD >/dev/null
+      - name: Scan tracked files for credentials
+        run: node .openso/scripts/ci/secrets.mjs
