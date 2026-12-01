@@ -24,7 +24,6 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
     serverUrl: values.serverUrl.trim(),
     email: values.email.trim(),
     collectionId: values.collectionId.trim(),
-    allowedItems: values.allowedItems.map((name) => name.trim()).filter(Boolean),
     unlockTtlMinutes: Math.max(0, ttl),
     fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 300)),
     projectOverrides: Object.fromEntries(
@@ -122,19 +121,6 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     }),
     [theme],
   );
-
-  // A mapping to an item outside the allowlist is skipped at runtime; say so here.
-  const allowed = new Set(draft?.allowedItems ?? []);
-  const unlisted = [
-    ...new Set([
-      ...Object.values(draft?.envItems ?? {}),
-      ...Object.values(draft?.gitCredentialItems ?? {}),
-      ...Object.values(draft?.projectOverrides ?? {}).flatMap((override) => [
-        ...Object.values(override.envItems ?? {}),
-        ...Object.values(override.gitCredentialItems ?? {}),
-      ]),
-    ]),
-  ].filter((item) => !allowed.has(item));
 
   if (!draft) {
     return (
@@ -277,17 +263,11 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Access" info="Items on the allowlist can be handed out as short-lived 0600 files. Everything else is refused before the CLI runs.">
+      <SettingsSection
+        title="Access"
+        info="Every item you name in a mapping is the allowlist: it can be handed out as a file, injected, or used by git. Nothing else is ever read or listed."
+      >
         <SettingsCard>
-          <SettingsInput
-            label="Allowed items"
-            hint="Comma separated item names that may be handed out or injected as environment variables. The mappings below can never reach anything outside this list."
-            placeholder="git-token, test-key"
-            initialValue={draft?.allowedItems.join(", ")}
-            onChangeText={(text) =>
-              update({ allowedItems: text.split(",").map((name) => name.trim()).filter(Boolean) })
-            }
-          />
           <SettingsInput
             label="File lifetime (seconds)"
             hint="The value sits as plaintext on disk for this many seconds, then the file is deleted. Locking deletes it too."
@@ -302,16 +282,11 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
           options={[{ label: "All projects", value: "" }, ...projects.map((project) => ({ label: project.name, value: project.id }))]}
           onValueChange={setScope}
         />
-        {unlisted.length > 0 ? (
-          <Text style={styles.warn}>
-            Not on the allowlist, skipped at runtime: {unlisted.join(", ")}
-          </Text>
-        ) : null}
       </SettingsSection>
 
       <SettingsSection
         title={scope ? "Environment variables (project)" : "Environment variables"}
-        info="Set when an agent starts; only allowed items count."
+        info="Set when an agent starts. The items named here can also be requested by name through secret_get."
       >
         <SettingsCard>
           <MappingEditor
@@ -328,7 +303,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
 
       <SettingsSection
         title={scope ? "Git hosts (project)" : "Git hosts"}
-        info="Agents get a git credential helper for these hosts."
+        info="Agents get a git credential helper for these hosts. The items named here are allowed too."
       >
         <SettingsCard>
           <MappingEditor

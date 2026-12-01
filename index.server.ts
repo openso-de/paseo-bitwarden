@@ -105,12 +105,7 @@ export default function contribute(server: PluginServerContext) {
         await tellAboutLock(request.title, request.agentId, request.reason, request.background, request.purpose);
         return next;
       }
-      let env: Record<string, string> = await envSecrets(
-        settings,
-        mappings.envItems,
-        values.allowedItems,
-        request.env,
-      );
+      let env: Record<string, string> = await envSecrets(settings, mappings.envItems, request.env);
       const git = await helper;
       if (git && gitMapped && env.GIT_CONFIG_COUNT === undefined) {
         // git reads this from the environment; no image change and no .gitconfig edit.

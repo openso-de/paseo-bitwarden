@@ -71,7 +71,6 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `serverUrl` | string | – | Vaultwarden-Basis-URL, z. B. `https://vault.example.com` |
 | `email` | string | – | Vaultwarden-User |
 | `collectionId` | string | – | Die eine Collection, aus der gelesen werden darf |
-| `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben oder als Env injiziert werden dürfen |
 | `envItems` | Record<string,string> | `{}` | Umgebungsvariable → Item-Name, beim Agent-Start gesetzt |
 | `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys, `0` = bis zum Neustart |
 | `rememberSession` | boolean | `false` | Session-Key als 0600-Datei im Daemon-Home ablegen |
@@ -423,4 +422,13 @@ Test: `effectiveMappings` als reine Funktion (Defaults unverändert, Workspace e
 
 - **Kein Save-Knopf.** Jede Änderung schreibt nach 700 ms Ruhe automatisch, mit der jeweils aktuellen Revision; beim Verlassen des Screens wird ein ausstehender Stand sofort geschrieben. Fehlgeschlagene Schreibvorgänge zeigen eine Warnzeile.
 - **Projektliste vollständig.** Statt aus `workspaces.list()` (nur Projekte mit Workspace) kommen die Projekte aus `projects.list()`; gefiltert auf `projectKind === "git"`, sortiert nach Anzeigename. Damit erscheinen auch postgres, redis, erpnext usw.
+
+### 17.17 Mappings sind die Allowlist (0.15.0)
+
+`allowedItems` ist entfallen. Die Allowlist wird aus den Mappings abgeleitet (`allowedItemsOf`: alle Item-Namen aus `envItems`, `gitCredentialItems` und den Projekt-Overrides, dedupliziert). Damit muss ein Item nur noch an einer Stelle eingetragen werden.
+
+- `secret_get` prüft weiterhin **vor** jedem `bw`-Aufruf, ob der Name in dieser abgeleiteten Menge liegt (`not_allowed` sonst) — die Zusage aus AGENTS.md bleibt bestehen, nur die Quelle ist eine andere.
+- `secret_list` liefert genau diese Menge.
+- Die Warnzeile „nicht auf der Allowlist" entfällt, weil der Fall nicht mehr eintreten kann.
+- Migration: Ein gespeichertes `allowedItems` wird von zod verworfen. Wer vorher nur die Liste gepflegt und nichts gemappt hatte, muss die Items jetzt in einer Mapping-Tabelle eintragen; sonst antwortet `secret_get` mit `not_allowed`.
 

@@ -18,3 +18,24 @@ export function effectiveMappings(
     gitCredentialItems: { ...values.gitCredentialItems, ...(override?.gitCredentialItems ?? {}) },
   };
 }
+
+/**
+ * The items this plugin may touch at all: every item named in a mapping, global
+ * or per project. `secret_get` and `secret_list` work on this set, so a mapping
+ * is the only place an item has to be entered.
+ */
+export function allowedItemsOf(
+  values: Pick<Values, "envItems" | "gitCredentialItems" | "projectOverrides">,
+): string[] {
+  const names = new Set<string>();
+  const add = (map: Record<string, string>) => {
+    for (const item of Object.values(map)) if (item) names.add(item);
+  };
+  add(values.envItems);
+  add(values.gitCredentialItems);
+  for (const override of Object.values(values.projectOverrides)) {
+    add(override.envItems);
+    add(override.gitCredentialItems);
+  }
+  return [...names].sort();
+}

@@ -3,6 +3,7 @@ import { appendFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { allowedItemsOf } from "../shared/mappings";
 import { ensureDataDir } from "./data";
 import { removeIssuedFile, writeSecretFile } from "./files";
 import { assertUnlocked, readLogins, readValues, ready, type Vault } from "./vault";
@@ -24,10 +25,9 @@ async function audit(agentId: string, item: string): Promise<void> {
 export async function envSecrets(
   settings: VaultSettings,
   envItems: Record<string, string>,
-  allowedItems: string[],
   base: Record<string, string>,
 ): Promise<Record<string, string>> {
-  const pairs = Object.entries(envItems).filter(([, item]) => allowedItems.includes(item));
+  const pairs = Object.entries(envItems).filter(([, item]) => item.length > 0);
   if (pairs.length === 0) return base;
   assertUnlocked();
   const logins = await readLogins(settings, pairs.map(([, item]) => item));
@@ -50,7 +50,7 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
       await ready();
       assertUnlocked();
       const values = await readValues(settings);
-      if (!values.allowedItems.includes(name)) throw new Error("not_allowed");
+      if (!allowedItemsOf(values).includes(name)) throw new Error("not_allowed");
       const logins = await readLogins(settings, [name]);
       if (!logins.has(name)) throw new Error("not_found");
       const value = logins.get(name)?.password;
@@ -76,9 +76,10 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
     input: z.object({}),
     async execute() {
       const values = await readValues(settings);
+      const names = allowedItemsOf(values);
       return {
-        text: values.allowedItems.length > 0 ? values.allowedItems.join("\n") : "The allowlist is empty.",
-        structuredContent: { names: values.allowedItems },
+        text: names.length > 0 ? names.join("\n") : "No item is configured.",
+        structuredContent: { names },
       };
     },
   });

@@ -106,10 +106,6 @@ async function answer(
     res.writeHead(404, { "content-type": "text/plain" }).end("no_item");
     return;
   }
-  if (!values.allowedItems.includes(item)) {
-    res.writeHead(403, { "content-type": "text/plain" }).end("not_allowed");
-    return;
-  }
   const login = (await readLogins(settings, [item])).get(item);
   if (!login?.password) {
     res.writeHead(404, { "content-type": "text/plain" }).end("not_found");
