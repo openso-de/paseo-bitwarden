@@ -1,0 +1,240 @@
+import { execCommand, type PluginSettings } from "@getpaseo/plugin/server";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { z } from "zod";
+import type { vaultSettings } from "../shared/settings";
+
+type Values = z.output<typeof vaultSettings.schema>;
+type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
+
+/** Relative to the plugin package; @bitwarden/cli is a runtime dependency of this plugin. */
+const BW_ENTRY = "node_modules/@bitwarden/cli/build/bw.js";
+const PLUGIN_PACKAGE = "paseo-bitwarden";
+const MAX_ERROR_LENGTH = 300;
+
+interface Session {
+  key: string;
+  expiresAt: number;
+  user: string;
+}
+
+interface CipherRow {
+  name?: string;
+  organizationId?: string | null;
+  collectionIds?: string[];
+}
+
+let session: Session | null = null;
+let expiryTimer: NodeJS.Timeout | undefined;
+let bwScript: string | undefined;
+/** `bw` keeps one data file and takes a lock; run one command at a time. */
+let queue: Promise<unknown> = Promise.resolve();
+
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/**
+ * Paseo bundles server code, so `import.meta.url` and `__dirname` do not point at the
+ * plugin directory. The daemon passes PASEO_HOME and records every installed plugin
+ * with its path in the config; this plugin owns the package.json named below.
+ */
+async function findBw(): Promise<string> {
+  if (bwScript) return bwScript;
+  const home = process.env.PASEO_HOME;
+  if (home) {
+    try {
+      const config = JSON.parse(await readFile(path.join(home, "config.json"), "utf8")) as {
+        plugins?: Record<string, { path?: string }>;
+      };
+      for (const entry of Object.values(config.plugins ?? {})) {
+        if (!entry?.path) continue;
+        const candidate = path.join(entry.path, BW_ENTRY);
+        if (!existsSync(candidate)) continue;
+        const pkg = JSON.parse(await readFile(path.join(entry.path, "package.json"), "utf8")) as {
+          name?: string;
+        };
+        if (pkg.name !== PLUGIN_PACKAGE) continue;
+        bwScript = candidate;
+        return candidate;
+      }
+    } catch {
+      // Fall through to the error below; a readable config is not required to report it.
+    }
+  }
+  throw new Error("bw_not_installed");
+}
+
+/** Map a `bw` failure onto a stable code. The raw text never contains a secret. */
+function describe(error: unknown): string {
+  const clean = (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").trim();
+  if (/username or password is incorrect|invalid master password|cryptography error|decryption operation failed/iu.test(clean)) {
+    return "auth_failed";
+  }
+  if (/insecure url/iu.test(clean)) return "https_required";
+  if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|getaddrinfo|Unable to fetch|fetch failed|socket hang up/iu.test(clean)) {
+    return "unreachable";
+  }
+  if (/invalid session|not logged in|session key/iu.test(clean)) return "locked";
+  if (/rate limit/iu.test(clean)) return "rate_limited";
+  return clean.slice(0, MAX_ERROR_LENGTH) || "bw_failed";
+}
+
+async function runBw(
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  timeout = 60_000,
+): Promise<{ stdout: string; stderr: string }> {
+  const script = await findBw();
+  try {
+    return await execCommand(process.execPath, [script, ...args], {
+      env: { ...process.env, BW_NOINTERACTION: "true", ...env },
+      timeout,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+  } catch (error) {
+    // Node repeats the whole command line in `message`; the CLI text is in stderr.
+    const stderr = (error as { stderr?: string }).stderr?.trim();
+    throw new Error(describe(stderr ? stderr : error));
+  }
+}
+
+async function readStatus(): Promise<{ serverUrl?: string; status?: string }> {
+  const { stdout } = await runBw(["status"], {}, 30_000);
+  try {
+    return JSON.parse(stdout) as { serverUrl?: string; status?: string };
+  } catch {
+    // Older data files or a warning line before the JSON: treat as unauthenticated.
+    return {};
+  }
+}
+
+async function readValues(settings: VaultSettings): Promise<Values> {
+  const state = await settings.read();
+  if (state.status !== "ready") throw new Error("settings_invalid");
+  return state.values;
+}
+
+function clearSession(): void {
+  session = null;
+  if (expiryTimer) {
+    clearTimeout(expiryTimer);
+    expiryTimer = undefined;
+  }
+}
+
+function armExpiry(expiresAt: number): void {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = setTimeout(() => {
+    session = null;
+    expiryTimer = undefined;
+  }, Math.max(0, expiresAt - Date.now()));
+  expiryTimer.unref();
+}
+
+function currentStatus(): { locked: boolean; expiresAt?: string; user?: string } {
+  if (session && session.expiresAt <= Date.now()) clearSession();
+  if (!session) return { locked: true };
+  return { locked: false, expiresAt: new Date(session.expiresAt).toISOString(), user: session.user };
+}
+
+function requireSession(): Session {
+  currentStatus();
+  if (!session) throw new Error("locked");
+  return session;
+}
+
+async function unlock(settings: VaultSettings, masterPassword: string): Promise<{ expiresAt: string }> {
+  const values = await readValues(settings);
+  const serverUrl = values.serverUrl.trim();
+  const email = values.email.trim();
+  if (!serverUrl || !email) throw new Error("not_configured");
+  if (!serverUrl.startsWith("https://")) throw new Error("https_required");
+
+  try {
+    const before = await readStatus();
+    const trimSlash = (url: string) => url.replace(/\/+$/u, "");
+    const authenticated = before.status === "locked" || before.status === "unlocked";
+    // `bw config server` refuses to run while an account is logged in, so only
+    // touch the server setting when it differs or nothing is logged in.
+    if (trimSlash(before.serverUrl ?? "") !== trimSlash(serverUrl)) {
+      if (authenticated) await runBw(["logout"], {}, 30_000);
+      await runBw(["config", "server", serverUrl], {}, 30_000);
+    }
+    if (!authenticated || trimSlash(before.serverUrl ?? "") !== trimSlash(serverUrl)) {
+      await runBw(
+        ["login", email, "--passwordenv", "BW_PASSWORD", "--raw"],
+        { BW_PASSWORD: masterPassword },
+        120_000,
+      );
+    }
+    const { stdout } = await runBw(
+      ["unlock", "--passwordenv", "BW_PASSWORD", "--raw"],
+      { BW_PASSWORD: masterPassword },
+      120_000,
+    );
+    const key = stdout.trim();
+    if (!key) throw new Error("unlock_failed");
+
+    const expiresAt = Date.now() + Math.max(1, Math.floor(values.unlockTtlMinutes)) * 60_000;
+    session = { key, expiresAt, user: email };
+    armExpiry(expiresAt);
+    return { expiresAt: new Date(expiresAt).toISOString() };
+  } catch (error) {
+    const message = describe(error);
+    // The password only travels in the environment, but never echo it even if a
+    // future `bw` release starts printing it.
+    throw new Error(masterPassword && message.includes(masterPassword) ? "unlock_failed" : message);
+  }
+}
+
+function lock(): { locked: true } {
+  clearSession();
+  return { locked: true };
+}
+
+async function listNames(settings: VaultSettings): Promise<{ items: string[] }> {
+  const active = requireSession();
+  const values = await readValues(settings);
+  const collectionId = values.collectionId.trim();
+  const { stdout } = await runBw(["list", "items", "--raw"], { BW_SESSION: active.key }, 60_000);
+
+  let rows: CipherRow[];
+  try {
+    rows = JSON.parse(stdout) as CipherRow[];
+  } catch {
+    throw new Error("bw_failed");
+  }
+  if (!Array.isArray(rows)) throw new Error("bw_failed");
+
+  const scoped = collectionId
+    ? rows.filter((row) => row.collectionIds?.includes(collectionId))
+    : rows.filter((row) => !row.organizationId);
+  return {
+    items: scoped.flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
+  };
+}
+
+export interface Vault {
+  unlock(input: { masterPassword: string }): Promise<{ expiresAt: string }>;
+  lock(): Promise<{ locked: true }>;
+  status(): Promise<{ locked: boolean; expiresAt?: string; user?: string }>;
+  test(): Promise<{ items: string[] }>;
+  dispose(): void;
+}
+
+export function createVault(settings: VaultSettings): Vault {
+  return {
+    unlock: (input) => serial(() => unlock(settings, input.masterPassword)),
+    lock: () => serial(async () => lock()),
+    status: async () => currentStatus(),
+    test: () => serial(() => listNames(settings)),
+    dispose: clearSession,
+  };
+}

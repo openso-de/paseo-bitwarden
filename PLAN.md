@@ -1,0 +1,235 @@
+# paseo-bitwarden — Plan
+
+Ein Paseo-Plugin, das einem Agenten Secrets aus einer **Vaultwarden**-Instanz gibt — ohne dass der Wert je im Modellkontext landet.
+
+Dieses Dokument ist die Übergabe. Alles, was in der Planungsrunde entschieden wurde, steht hier. Was offen ist, steht unter „Offene Fragen" und muss vor dem Bau geklärt werden.
+
+---
+
+## 1. Ziel
+
+Ein Operator betreibt Paseo auf einer dedizierten VM (ein Stack, ein Mensch). Agents sollen Git-Tokens, API-Keys und andere Zugangsdaten nutzen können, ohne dass diese als Klartextdateien im Agenten-Home liegen und ohne dass der Wert in den Chat oder den Modellkontext wandert.
+
+Der Store ist **Vaultwarden** (self-hosted, Password-Manager-API). Nicht Bitwarden Secrets Manager.
+
+## 2. Nicht-Ziel
+
+- Kein allgemeiner Secret-Store, der Werte dauerhaft im Plugin hält.
+- Kein Ersatz für Docker-Secrets im Compose-Stack. Das ist eine separate Ebene (`Paseo/secrets/`).
+- Keine SSH-Signatur über einen Agent-Socket. Bitwardens SSH-Agent ist eine Desktop-Funktion; über die API gibt es sie nicht. Wer SSH-Keys braucht, bekommt sie als kurzlebige Datei (gleiche Grenze wie `secure-input`).
+- Keine Multi-User-Verwaltung. Ein Vaultwarden-User pro VM, eine Collection.
+
+## 3. Der harte technische Rahmen
+
+Vaultwarden ist Ende-zu-Ende-verschlüsselt. Der Server speichert nur Chiffrat; jeder Client entschlüsselt lokal mit dem Schlüssel aus dem Master-Passwort. Daraus folgt für den Bau:
+
+- `bw login --apikey` **ersetzt nur den Login**, nicht das Entsperren. Danach kommt immer `bw unlock`.
+- Es gibt bei Vaultwarden **keinen** Service-Account ohne Master-Passwort. Secrets Manager (`bws`) existiert dort nicht.
+- Eine entsperrte Handy- oder Desktop-App hilft dem Daemon nicht. Der Daemon braucht seinen eigenen Unlock.
+- `BW_SESSION` (Rückgabe von `bw unlock --raw`) läuft serverseitig **nicht** ab. Die TTL ist reine Client-Entscheidung: das Plugin vergisst den Schlüssel.
+- Nach dem Unlock kann `bw` **jedes** Item lesen, das der Vaultwarden-User sehen darf. Die harte Grenze ist deshalb die **Collection**, nicht das Plugin.
+
+## 4. Entscheidungen aus der Planungsrunde
+
+| Thema | Entscheidung |
+| --- | --- |
+| Store | Vaultwarden, Password-Manager-API, Client `bw` |
+| Unlock | **Mensch gibt das Master-Passwort ein.** Kein Passwort in einer Datei, kein Auto-Unlock beim Start |
+| Session | im Speicher des Daemon-Prozesses, TTL in Minuten, Standard 30 |
+| „Merken" | optionale Checkbox; dann liegt der Session-Key unter `plugin-data/` und überlebt Restart |
+| Scope | eigener Vaultwarden-User pro VM, Mitglied einer Organization, Zugriff auf **eine** Collection |
+| Allowlist | zusätzlich Item-Namen im Plugin; alles andere wird abgewiesen, bevor `bw` läuft |
+| Ausgabe an den Agenten | **Pfad** zu einer 0600-Datei mit kurzer Lebensdauer, nie der Wert |
+| Audit | jede Ausgabe als Zeile in `plugin-data/` (Zeit, Agent-ID, Item-Name) |
+| Transport | `bw` als CLI, ein Prozess pro Aufruf. Kein `bw serve` |
+| Passwort-Übergabe an `bw` | `--passwordenv`, **nie** `--password` (argv ist für jeden Prozess im Container sichtbar) |
+| `bw`-Bezug | **Erst als Plugin-Abhängigkeit** (`@bitwarden/cli` in `dependencies`, Aufruf über `node node_modules/.../bw.js`). Kein Image-Umbau, solange das trägt. Nur wenn das scheitert, kommt `bw` ins Image |
+
+## 5. Architektur
+
+```text
+Paseo-Daemon (uid 1000, Container)
+├── Plugin-Server (index.server.ts)
+│   ├── Session-Handle     BW_SESSION, im Speicher, TTL
+│   ├── bw-Aufrufe         execCommand: bw unlock / bw get item / bw sync
+│   ├── Allowlist          aus den Plugin-Settings
+│   ├── Materialisierung   schreibt 0600-Datei nach /home/paseo/.cache/paseo-bitwarden/
+│   └── Audit              plugin-data/audit.jsonl
+└── Plugin-Client (index.client.tsx)
+    ├── Settings-Screen    Server-URL, E-Mail, Collection-ID, Allowlist, TTL, Merken
+    └── Unlock-Befehl      Command-Center/Slash-Command mit maskiertem Feld
+```
+
+Der Agent bekommt ein Tool `secret_get(name)` → Antwort `{ path, expiresAt }`. Der Wert steht in der Datei, nicht im Tool-Ergebnis.
+
+## 6. Plugin-Settings
+
+Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in den Settings — das Master-Passwort ist **nie** Teil des Settings-Dokuments.
+
+| Key | Typ | Default | Zweck |
+| --- | --- | --- | --- |
+| `serverUrl` | string | – | Vaultwarden-Basis-URL, z. B. `https://vault.example.com` |
+| `email` | string | – | Vaultwarden-User |
+| `collectionId` | string | – | Die eine Collection, aus der gelesen werden darf |
+| `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben darf |
+| `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys |
+| `rememberSession` | boolean | `false` | Session-Key in `plugin-data/` ablegen |
+| `fileTtlSeconds` | number | `120` | Lebensdauer der ausgegebenen Datei |
+| `materializeDir` | string | `~/.cache/paseo-bitwarden` | Zielverzeichnis der Dateien |
+
+## 7. RPC-Verträge
+
+Mit `defineRpc` in `shared/`, Handler in `index.server.ts`.
+
+| RPC | Input | Output | Hinweis |
+| --- | --- | --- | --- |
+| `vault.unlock` | `{ masterPassword: string }` | `{ expiresAt }` | Passwort nur in diesem Call, nie geloggt, nie persistiert (außer `rememberSession`) |
+| `vault.lock` | `{}` | `{ locked: true }` | Session verwerfen, Dateien löschen |
+| `vault.status` | `{}` | `{ locked: boolean, expiresAt?: string, user?: string }` | Für die UI |
+| `vault.test` | `{}` | `{ items: string[] }` | Prüft Login + Collection, listet Item-Namen (keine Werte) |
+
+## 8. Agent-Tools
+
+Mit `defineAgentTool` aus `@getpaseo/plugin/server`.
+
+| Tool | Input | Output | Verhalten |
+| --- | --- | --- | --- |
+| `secret_get` | `{ name: string }` | `{ path, expiresAt }` | Nur Namen aus `allowedItems`. Sonst Fehler ohne Detail. Session muss entsperrt sein. |
+| `secret_list` | `{}` | `{ names: string[] }` | Nur die Allowlist, keine Vault-Inhalte |
+| `secret_lock` | `{}` | `{ locked: true }` | Damit ein Agent selbst aufräumen kann |
+
+Regeln:
+
+- Fehlertext enthält **nie** Item-Werte, nur Namen und Ursache (`locked`, `not_allowed`, `not_found`).
+- Datei: `0600`, Verzeichnis `0700`, atomar schreiben (temp + rename, Symlink ersetzen).
+- Beim Ablauf löscht ein Timer die Datei und den Key.
+
+## 9. Ablauf eines Unlocks
+
+1. Nutzer öffnet den Unlock-Befehl und tippt das Master-Passwort.
+2. Client ruft `vault.unlock` per `useRpc()`.
+3. Server: `bw config server <serverUrl>` einmalig, dann
+   `bw login <email> --apikey` (mit `BW_CLIENTID`/`BW_CLIENTSECRET` aus den Settings, falls gesetzt) und
+   `bw unlock --passwordenv BW_PASSWORD --raw`.
+   Das Passwort geht als Env an den Prozess, nicht als Argument.
+4. Der zurückgegebene Session-Key bleibt im Modulzustand, `expiresAt = now + TTL`.
+5. Bei `rememberSession`: Key unter `plugin-data/session.json` mit `0600` ablegen und beim Prozessstart prüfen, ob er noch lesbar ist (`bw unlock --check`).
+
+## 10. Ablauf eines `secret_get`
+
+1. `locked` → Fehler `locked`.
+2. `name` nicht in `allowedItems` → Fehler `not_allowed`.
+3. `bw get item "<name>" --session "$BW_SESSION" --raw` → JSON.
+4. Wert aus `login.password` oder dem Custom Field `value` (Reihenfolge in der Doku des Items festlegen, nicht raten).
+5. Datei schreiben, Pfad zurückgeben, Audit-Zeile schreiben.
+
+Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). Das ist unkritisch, solange die Collection-Grenze stimmt.
+
+## 11. Umsetzungsschnitte
+
+### Schnitt 1 — Gerüst und Unlock
+
+- `paseo plugin init /home/agent/repos/paseo-bitwarden` (erzeugt `paseo-plugin.json`, `package.json`, `tsconfig.json`, `index.client.tsx`, `index.server.ts`, `shared/`, `client/`).
+- Settings-Screen mit den Feldern aus Abschnitt 6.
+- `vault.unlock`, `vault.lock`, `vault.status`, `vault.test`.
+- Session im Speicher + TTL-Timer.
+- Akzeptanz: gegen eine echte Vaultwarden-Instanz entsperren, `vault.test` listet Item-Namen der Collection, nach TTL ist `vault.status` wieder `locked`.
+
+### Schnitt 2 — Ausgabe und Audit
+
+- `secret_get`, `secret_list`, `secret_lock`.
+- Datei-Materialisierung mit `fileTtlSeconds`, atomar, `0600`.
+- Audit als `plugin-data/audit.jsonl`.
+- Akzeptanz: Tool liefert nur den Pfad; ein nicht erlaubter Name schlägt fehl; nach Ablauf ist die Datei weg; die Audit-Zeile existiert.
+
+### Schnitt 3 — Komfort
+
+- `rememberSession` mit Restart-Prüfung.
+- Git-Credential-Helper im Paseo-Image, der `secret_get`-artig über eine lokale RPC oder ein kleines CLI den Token holt. **Eigener Schnitt, eigenes Repo-Change in `docker-templates`.**
+- Zweiter Backend-Pfad nur wenn nötig; der Name `paseo-bitwarden` bleibt.
+
+## 12. Testplan
+
+1. `paseo plugin init`, `npm install`, `npm run typecheck`.
+2. `paseo plugin install /home/agent/repos/paseo-bitwarden --id paseo-bitwarden` gegen einen lokalen Daemon.
+3. Plugins müssen global aktiv sein: `paseo daemon config set pluginsEnabled true` + `paseo reload`. Im Container-Stack setzt das der Entrypoint bereits.
+4. Vaultwarden-Testinstanz: ein User, eine Organization, eine Collection, zwei Items (`git-token`, `test-key`).
+5. Fälle: falsches Passwort, TTL-Ablauf, Item außerhalb der Allowlist, Item in einer zweiten Collection (muss unsichtbar sein), Server nicht erreichbar.
+6. Negativtest: Tool-Ergebnis und Logs dürfen den Wert nicht enthalten — `paseo plugin logs <id>` prüfen.
+
+## 13. Veröffentlichung
+
+- Eigenes Git-Repository, `paseo plugin init`-Layout, `paseo-plugin.json` mit `id`, `name`, `version`.
+- Registry: `https://paseo.sh/plugins` über `https://github.com/getpaseo/plugins/issues/new?template=submit-plugin.yml`, danach `paseo plugin add <author>/<name>`.
+- Vor dem Einreichen: `README.md`, `OVERVIEW.md`, Lizenz MIT, und die Angaben, die die Registry verlangt (Datenflüsse, was das Plugin im Netz tut).
+
+## 14. Offene Fragen an den Operator
+
+1. Vaultwarden bestätigt (kein Bitwarden SM). Sind **Organisationen und Collections** in der Instanz aktiviert?
+2. Sollen Item-Werte aus `login.password`, aus einem benannten Custom Field, oder beides gelesen werden? Das muss vor Schnitt 2 festgelegt sein.
+3. Standard-TTL: 30 Minuten oder länger?
+4. „Merken" standardmäßig aus — bestätigt?
+5. Welche Items gehören in die erste Allowlist? (Vorschlag: `git-token`, `deepseek-key`)
+6. Soll das Plugin auch **schreiben** dürfen (Item anlegen/ändern), oder nur lesen? Vorschlag: nur lesen.
+
+## 14a. Warum kein Bitwarden-SDK
+
+`@bitwarden/sdk-napi` ist **Secrets-Manager-only** (Beta). Es deckt den Password-Manager-Pfad nicht ab, also weder `login` noch `unlock` gegen Vaultwarden. Damit bleibt als programmatischer Weg nur `@bitwarden/cli` (Node, per npm installierbar) oder eine eigene Implementierung der Bitwarden-Crypto — Letzteres ist nicht vertretbar.
+
+Plugin-Abhängigkeiten sind erlaubt: Laufzeitbibliotheken gehören in `dependencies`, Paseo liefert nur SDK, React, React Native, TanStack Query und Zod. Die Registry verlangt für die Einreichung einen Lock mit exakten Versionen.
+
+## 15. Referenzen
+
+- Plugin-Skill: `/home/agent/.agents/skills/paseo-plugin/SKILL.md`
+- Kontrakt: `https://paseo.sh/llms.txt`, dann `docs/plugins.md`, `docs/plugins/reference.md`, `docs/plugins/hooks.md` (Agent-Tools), `docs/plugins/publishing.md`
+- Beispiele: `https://github.com/getpaseo/paseo/tree/main/plugin-examples`
+- Ein bereits gebautes Plugin im gleichen Haus als Vorlage: `/home/agent/repos/paseo-deepseek-peak`
+- Bitwarden CLI: `bw login --apikey`, `bw unlock --passwordenv`, `bw get item <id|name> --raw`, `bw sync`
+- Verwandte Plugins zum Abgucken: `dutchakdev/secure-input` (Datei-Ausgabe, Skill-Text), `grigoreo-fox/blind-secrets` (Karten-UX), `yuruiz/secrets` (1Password Connect als Vorbild für einen externen Store)
+
+## 16. Grenzen, die dokumentiert bleiben müssen
+
+- Nach dem Unlock kann jeder Prozess im Container mit dem Session-Key das ganze sichtbare Vault lesen. Das Plugin verhindert das nicht und soll es nicht vortäuschen.
+- Die README muss das schreiben. Wer Sicherheit gegen den Agenten selbst will, braucht eine andere uid oder einen anderen Container, nicht dieses Plugin.
+
+## 17. Bauprotokoll
+
+### 17.1 Stand
+
+Schnitt 1 gebaut, typechecked und gegen eine echte Vaultwarden-Instanz getestet (Vaultwarden 1.37.5, `@bitwarden/cli` 2026.11.1, Paseo 0.18.1). Schnitt 2 und 3 sind offen.
+
+### 17.2 Korrekturen am Plan (Doku und Realität schlagen den Plan)
+
+1. **HTTPS ist Pflicht.** `@bitwarden/cli` 2026.x lehnt jede `http://`-Server-URL ab (`Insecure URL not allowed`). `serverUrl` in §6 muss HTTPS sein. Das Plugin prüft das vor dem ersten `bw`-Aufruf und antwortet `https_required`.
+2. **`bw config server` nur bei Abweichung.** Die CLI verweigert den Aufruf, solange ein Konto eingeloggt ist (`Logout required before server config update`). Der Handler liest deshalb zuerst `bw status`, setzt die URL nur, wenn sie abweicht (mit vorherigem Logout), und loggt nur ein, wenn niemand eingeloggt ist.
+3. **Das Plugin-Verzeichnis ist im Server-Bundle nicht ableitbar.** Paseo bundelt Server-Code als CJS in den Daemon-Prozess; `import.meta.url`, `__dirname` und `process.cwd()` zeigen nicht auf das Plugin-Verzeichnis. Der Pfad zu `node_modules/@bitwarden/cli/build/bw.js` kommt aus `PASEO_HOME/config.json` (Eintrag, dessen `package.json` `paseo-bitwarden` heißt). §4/§9 bleiben inhaltlich richtig; nur die Pfadauflösung ist zusätzlich nötig.
+4. **`version` kennt das Manifest nicht.** Paseo ignoriert unbekannte Felder in `paseo-plugin.json`; die Version steht in `package.json`. Beide tragen `0.1.0`.
+5. **`plugin-data/` ist kein Paseo-Konzept.** Einstellungen liegen unter `<daemon home>/plugin-settings/<plugin-id>/`. Für Schnitt 2 (Audit, ggf. Session-Merken) muss ein Ablageort entschieden werden; Vorschlag: `materializeDir` aus den Settings, Audit daneben.
+6. **Testinstanz: Registrierung.** Vaultwarden 1.37 registriert über `/identity/accounts/register/send-verification-email` + `/identity/accounts/register/finish` (neues `masterPasswordAuthentication`/`masterPasswordUnlock`-Format). Der 2026er-CLI braucht zusätzlich ein Nutzer-Schlüsselpaar (`keys` in der Registrierung), sonst bricht der Login mit „Account cryptographic state is required“ ab. Betrifft nur den Testaufbau, nicht das Plugin.
+
+### 17.3 Testprotokoll Schnitt 1
+
+Aufbau: Vaultwarden 1.37.5 als Wegwerf-Container (`SIGNUPS_ALLOWED=true`), ein User, eine Organisation, eine Collection `paseo-bitwarden`, Items `git-token` und `test-key`; eigener lokaler Paseo-Daemon (0.18.1) mit `NODE_EXTRA_CA_CERTS` auf einen TLS-Proxy vor Vaultwarden (Wegwerf-CA), Plugin aus dem Repo installiert, RPCs über den Daemon aufgerufen.
+
+| Fall | Ergebnis |
+| --- | --- |
+| falsches Master-Passwort | `auth_failed`, Status bleibt `locked` |
+| richtiges Master-Passwort | `{ expiresAt }`, Status `unlocked` mit `user` |
+| `vault.test` | `["git-token", "test-key"]`, nur Namen |
+| `vault.lock` danach `vault.status` | `locked` |
+| `vault.test` bei gesperrter Session | `locked` |
+| TTL 1 Minute | nach 62 s wieder `locked` |
+| `http://`-Server-URL | `https_required` |
+| Server nicht erreichbar | `unreachable` |
+| leere Konfiguration | `not_configured` |
+| Prozessliste während drei Unlocks | `bw.js unlock --passwordenv`, Passwort in 0 von 106 Samples in argv |
+| `paseo plugin logs` und Daemon-Log | weder Master-Passwort noch Item-Wert |
+| Settings-Dokument | kein Secret |
+
+### 17.4 Offene Fragen nach Schnitt 1
+
+- §14.2 (Wert aus `login.password` oder benanntem Custom Field) blockiert Schnitt 2.
+- §14.5 Allowlist-Inhalt; im Test `git-token` und `test-key`, Vorschlag aus der Planungsrunde bleibt `git-token`, `deepseek-key`.
+- §14.6 nur lesen: durch den Zuschnitt bestätigt, die Tools aus Schnitt 2 lesen nur.
+- §14.1 Organisation und Collections: in der Testinstanz angelegt, Vaultwarden 1.37 kann das per API.
+- Neu: Ablageort für Audit und ein eventuelles Session-Merken (§17.2 Punkt 5).

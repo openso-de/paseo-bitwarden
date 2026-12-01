@@ -1,0 +1,32 @@
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const unlockRpc = defineRpc({
+  name: "vault.unlock",
+  input: z.object({ masterPassword: z.string().min(1) }),
+  output: z.object({ expiresAt: z.string() }),
+});
+
+export const lockRpc = defineRpc({
+  name: "vault.lock",
+  input: z.object({}),
+  output: z.object({ locked: z.literal(true) }),
+});
+
+export const statusRpc = defineRpc({
+  name: "vault.status",
+  input: z.object({}),
+  output: z.object({
+    locked: z.boolean(),
+    expiresAt: z.string().optional(),
+    user: z.string().optional(),
+  }),
+});
+
+export const testRpc = defineRpc({
+  name: "vault.test",
+  input: z.object({}),
+  output: z.object({ items: z.array(z.string()) }),
+});
+
+export type VaultStatus = z.output<typeof statusRpc.output>;
