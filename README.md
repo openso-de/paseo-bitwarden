@@ -4,8 +4,9 @@ A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named sec
 as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
 Bitwarden cloud works too, as long as the account has no two-step login or device verification.
 
-**Status 0.4.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface, and
-environment injection are built. The Git credential helper follows in a later slice.
+**Status 0.5.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+environment injection, and a lock notification are built. The Git credential helper follows in a
+later slice.
 
 ## What works now
 
@@ -24,8 +25,11 @@ environment injection are built. The Git credential helper follows in a later sl
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
-- A **Bitwarden** row in the sidebar footer and a Command Center entry open the unlock surface
-  without going through the settings page.
+- A **Bitwarden** row in the sidebar footer, the screen it opens, and a Command Center entry reach
+  the unlock form without going through the settings page.
+- If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
+  notification. Tapping it opens the unlock screen; start the agent again after unlocking. It
+  fires at most once a minute and not for background or internal sessions.
 
 ## Requirements
 
@@ -74,7 +78,8 @@ another collection is `not_found`.
 
 When an agent opens, the plugin reads the mapped items in one `bw list items` call and adds them to
 the launch environment. That environment is not saved with the agent; it exists in the provider
-process for as long as the agent runs. Files are written to
+process for as long as the agent runs. A locked vault injects nothing, so the notification is the
+only hint a human gets; unlocking afterwards does not retrofit a running session. Files are written to
 `materializeDir` (default `~/.cache/paseo-bitwarden`), directory `0700`, file `0600`, through a
 temporary file and `rename`, so a reader never sees a partial value and an existing symlink is
 replaced rather than followed. A timer deletes the file when its lifetime ends; locking deletes all

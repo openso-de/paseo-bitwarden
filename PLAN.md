@@ -311,3 +311,21 @@ Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz, drei Items: zwei i
 | `secret_get("personal-key")` (persönlicher Vault, Name auf der Allowlist) | `not_found` |
 | Suche nach dem Wert im Test-Daemon-Home, Daemon-Log und Transkript | keine Treffer |
 
+### 17.9 Sperr-Notification (0.5.0)
+
+Ein echtes Popup ist mit Paseo nicht möglich: `agent.open.before` ist ein Hook mit 30-Sekunden-Limit und hat keinen Kanal zum Menschen. Umgesetzt ist deshalb der nächstliegende Weg:
+
+- Beim Agent-Start, wenn `envItems` belegt ist und der Vault gesperrt ist, schickt das Plugin `server.notifications.send()` mit Tap-Ziel `{ type: "screen", screenId: "unlock" }`.
+- Dafür gibt es einen eigenen Screen `unlock` (`addScreen`) mit dem Unlock-Panel; der Command-Center-Eintrag öffnet jetzt diesen Screen statt der Settings.
+- Nur für `reason: "create" | "resume"`, nicht für Hintergrund- und History-Sessions. Ein fester Notification-Key `vault-locked` sorgt dafür, dass Paseo binnen 60 s dedupliziert — auch die kurzlebigen Sessions für Titel- und Commit-Generierung lösen keine zweite Notification aus.
+- Nach dem Unlock gilt: der laufende Agent behält seine Umgebung. Der nächste Agent (oder ein neu gestarteter) bekommt die Keys. `secret_get` funktioniert sofort.
+
+Testprotokoll (Test-Daemon, Vault gesperrt, `envItems` gesetzt):
+
+| Fall | Ergebnis |
+| --- | --- |
+| Agent wird gestartet | genau eine Notification (`sent`), Tap-Ziel `unlock` |
+| Session für Metadaten-Generierung | keine zweite Notification (`deduplicated`) |
+| `envItems` leer | keine Notification |
+| Plugin-Log | nur `sent`-Zeilen, kein Stacktrace, keine Werte |
+

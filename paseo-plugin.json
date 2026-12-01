@@ -1,7 +1,7 @@
 {
   "id": "paseo-bitwarden",
   "name": "Bitwarden Secrets",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Unlocks a Vaultwarden or Bitwarden vault from Paseo for named secrets and injected environment variables",
   "requirements": {
     "paseo": ">=0.18.0"

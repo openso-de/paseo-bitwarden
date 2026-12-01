@@ -1,8 +1,10 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { BitwardenSidebarItem } from "./client/sidebar-item";
 import { VaultSettingsScreen } from "./client/settings";
+import { UnlockScreen } from "./client/unlock-screen";
 
 export default function contribute(client: PluginClientContext) {
+  client.addScreen({ id: "unlock", title: "Bitwarden", Component: UnlockScreen });
   client.addSettingsScreen({
     id: "settings",
     title: "Bitwarden secrets",
@@ -19,8 +21,8 @@ export default function contribute(client: PluginClientContext) {
     title: "Bitwarden: unlock vault",
     icon: "Vault",
     context: "global",
-    onSelect({ openSettings }) {
-      openSettings("settings");
+    onSelect({ openScreen }) {
+      openScreen({ screenId: "unlock" });
     },
   });
   return () => {};
