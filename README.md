@@ -31,8 +31,8 @@ status indicator are built.
 - A **Bitwarden** row in the sidebar footer, the screen it opens, and a Command Center entry reach
   the unlock form without going through the settings page. The row carries a colored dot: green open,
   red locked.
-- A pill above the composer, next to the other plugin chips, shows locked (red) or unlocked (green)
-  and opens the unlock sheet on a press.
+- A pill above the composer, next to the other plugin chips, shows a red or green dot and
+  "vault locked" or "vault unlocked", and opens the unlock sheet on a press.
 - The status is a plugin subscription, so it changes without a reload or a poll.
 - If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
   notification. Tapping it opens the unlock screen; start the agent again after unlocking. It

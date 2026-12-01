@@ -44,8 +44,11 @@ function PillContent({ theme }: PluginButtonContentProps) {
 }
 
 function text(locked: boolean): { label: string; title: string } {
-  const label = locked ? "locked" : "unlocked";
-  return { label, title: `Bitwarden ${label}. Open to ${locked ? "unlock" : "lock"}.` };
+  // The label names what is locked: a bare "locked" next to other chips reads as nothing.
+  return {
+    label: locked ? "vault locked" : "vault unlocked",
+    title: locked ? "Bitwarden vault locked. Open to unlock." : "Bitwarden vault unlocked. Open to lock.",
+  };
 }
 
 /**
