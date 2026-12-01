@@ -1,7 +1,8 @@
 # paseo-bitwarden
 
-A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named secrets to Paseo agents
-as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
+A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and gives agents what they need without
+the value landing in the chat: provider API keys as environment variables, Git credentials through a
+helper, and short-lived files where a path is enough. Vaultwarden is the self-hosted server this was built and tested against; the
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
