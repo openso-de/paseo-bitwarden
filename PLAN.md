@@ -36,7 +36,7 @@ Vaultwarden ist Ende-zu-Ende-verschlüsselt. Der Server speichert nur Chiffrat; 
 | Store | Vaultwarden, Password-Manager-API, Client `bw` |
 | Unlock | **Mensch gibt das Master-Passwort ein.** Kein Passwort in einer Datei, kein Auto-Unlock beim Start |
 | Session | im Speicher des Daemon-Prozesses, TTL in Minuten, Standard 30 |
-| „Merken" | **verworfen** (Operator-Entscheidung vor Schnitt 2): Session nur im Speicher, kein Key auf Platte |
+| „Merken" | optionaler Schalter, Default aus; Key als `0600`-Datei unter `<PASEO_HOME>/plugin-data/paseo-bitwarden/` (0.3.0) |
 | Scope | eigener Vaultwarden-User pro VM, Mitglied einer Organization, Zugriff auf **eine** Collection |
 | Allowlist | zusätzlich Item-Namen im Plugin; alles andere wird abgewiesen, bevor `bw` läuft |
 | Ausgabe an den Agenten | **Pfad** zu einer 0600-Datei mit kurzer Lebensdauer, nie der Wert |
@@ -72,7 +72,8 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `email` | string | – | Vaultwarden-User |
 | `collectionId` | string | – | Die eine Collection, aus der gelesen werden darf |
 | `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben darf |
-| `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys |
+| `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys, `0` = bis zum Neustart |
+| `rememberSession` | boolean | `false` | Session-Key als 0600-Datei im Daemon-Home ablegen |
 | `fileTtlSeconds` | number | `120` | Lebensdauer der ausgegebenen Datei |
 | `materializeDir` | string | `~/.cache/paseo-bitwarden` | Zielverzeichnis der Dateien |
 
@@ -167,7 +168,7 @@ Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). D
 1. Vaultwarden bestätigt (kein Bitwarden SM). Sind **Organisationen und Collections** in der Instanz aktiviert?
 2. ~~`login.password`, Custom Field oder beides?~~ Beantwortet: nur `login.password`.
 3. Standard-TTL: 30 Minuten oder länger?
-4. ~~„Merken" standardmäßig aus?~~ Beantwortet: „Merken" wird nicht gebaut.
+4. „Merken" standardmäßig aus? Beantwortet: erst verworfen, auf Wunsch des Operators in 0.3.0 wieder eingebaut, Default aus.
 5. Welche Items gehören in die erste Allowlist? (Vorschlag: `git-token`, `deepseek-key`)
 6. ~~Schreiben oder nur lesen?~~ Beantwortet: nur lesen.
 
@@ -257,4 +258,26 @@ Testprotokoll (echter Agent-Turn im Test-Daemon, Provider pi/deepseek-flash, dre
 | `secret_get` bei gesperrter Session | `locked` |
 | Audit | drei Zeilen mit Zeit, echter Agent-ID, Item-Name |
 | Logs und Transkripte | kein Item-Wert, kein Master-Passwort |
+
+### 17.6 Schnitt „Komfort" (0.3.0): Entscheidungen und Testprotokoll
+
+Auf Wunsch des Operators nach Schnitt 2:
+
+1. **`rememberSession` wieder eingebaut.** Schalter im Settings-Screen, Default aus. Der Key liegt als `0600`-Datei unter `<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json`. Beim Plugin-Start wird er mit `bw unlock --check` geprüft und nur dann übernommen. Ausschalten, `vault.lock` und der Ablauf der Lebensdauer löschen die Datei.
+2. **`unlockTtlMinutes` 0 = unbegrenzt.** Kein Timer, `expiresAt` fehlt in `vault.unlock`/`vault.status`; die Session hält bis zum Neustart (oder bis zum Wiederherstellen aus der Datei). Default bleibt 30, das Feld zeigt den Default als Platzhalter.
+3. **Unlock-Oberfläche.** Der Unlock-Block ist aus dem Settings-Screen in `client/unlock-panel.tsx` gewandert und erscheint zusätzlich in einem Popover über die Sidebar-Zeile **Bitwarden** (`addSidebarFooterItem` + `openPopover`). Ein Command-Center-Eintrag „Bitwarden: unlock vault" öffnet den Settings-Screen. Ein automatisches Popup beim Tool-Aufruf gibt es nicht: Paseo hat keinen Kanal vom Tool zum Menschen; der Agent liest `locked` und fragt im Chat.
+4. **„File lifetime"** ist die Zeit, in der der Wert als Klartextdatei auf der Platte liegt. Danach löscht der Timer die Datei; Sperren löscht sie sofort.
+
+Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz):
+
+| Fall | Ergebnis |
+| --- | --- |
+| TTL 0 | `vault.unlock` liefert `{}`, Status ohne `expiresAt` |
+| Remember aus | keine `session.json` |
+| Remember an | Datei `0600`, danach Plugin-Reload → Status weiterhin `unlocked` (`bw unlock --check`) |
+| Remember aus | Datei gelöscht |
+| TTL 1 + Remember | Datei vorhanden, nach 62 s Status `locked` und Datei weg |
+| `vault.lock` | Datei weg, Status `locked` |
+| `secret_get` nach Reload | funktioniert ohne erneute Passworteingabe, Datei `0600` |
+| Plugin-Datenverzeichnis | kein Item-Wert, kein Master-Passwort |
 

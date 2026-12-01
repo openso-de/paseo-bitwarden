@@ -3,8 +3,8 @@
 A Paseo plugin that unlocks a self-hosted Vaultwarden vault and hands named secrets to Paseo agents
 as short-lived files.
 
-**Status 0.2.0.** Unlock, agent tools, file output, and audit are built. The Git credential helper
-follows in a later slice.
+**Status 0.3.0.** Unlock, agent tools, file output, audit, a remembered unlock, and an unlock surface
+are built. The Git credential helper follows in a later slice.
 
 ## What works now
 
@@ -17,8 +17,10 @@ follows in a later slice.
 - `secret_list()` returns the allowlist. `secret_lock()` locks the vault and deletes the files.
 - Item names not on `allowedItems` are refused before the CLI runs.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
-- The session expires after `unlockTtlMinutes` (default 30), each file after `fileTtlSeconds`
-  (default 120).
+- The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
+  file after `fileTtlSeconds` (default 120).
+- A **Bitwarden** row in the sidebar footer and a Command Center entry open the unlock surface
+  without going through the settings page.
 
 ## Requirements
 
@@ -30,6 +32,8 @@ follows in a later slice.
 - With a private CA: the CLI runs as a child of the daemon, so the daemon needs
   `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` in its environment. Public certificates need nothing.
 - Daemon config `daemon.mcp.injectIntoAgents: true`, otherwise agents receive no Paseo tools at all.
+- Optional: a dedicated Vaultwarden user that only holds the secrets Paseo should see. That is what
+  makes the remembered unlock tolerable; see the boundary below.
 
 ## Setup
 
@@ -38,6 +42,12 @@ follows in a later slice.
    email, and the collection ID. Leave the collection ID empty to use the personal vault.
 3. Add the item names the agent may receive to **Allowed items**.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
+   The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
+
+**Remember the unlock** stores the session key as `0600` under
+`<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json`, so a daemon or plugin restart comes back
+unlocked. Turning the switch off, locking, and the end of the session lifetime all delete the file.
+Only use it on a machine that only runs Paseo, and with a Vaultwarden user that holds nothing else.
 
 ## How it works
 
@@ -71,8 +81,9 @@ Someone who needs that isolation needs a different uid or a different container.
 
 A handed-out file is plaintext on disk until it expires. Anything running as the daemon user can
 read it during that window; the lifetime is the only limit. The audit log is a plain file, not
-tamper-proof. Paseo stores the settings document as plain JSON, so it deliberately holds no secret,
-and the session key is never written to disk.
+tamper-proof. Paseo stores the settings document as plain JSON, so it deliberately holds no secret.
+The session key is only written to disk when **Remember the unlock** is on; then it is a `0600` file
+that anything running as the daemon user can read, and it opens the whole vault until it is deleted.
 
 ## Error codes
 

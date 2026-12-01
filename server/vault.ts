@@ -1,9 +1,10 @@
 import { execCommand, type PluginSettings } from "@getpaseo/plugin/server";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { dataDir, ensureDataDir } from "./data";
 import { removeIssuedFiles } from "./files";
 
 type Values = z.output<typeof vaultSettings.schema>;
@@ -16,7 +17,8 @@ const MAX_ERROR_LENGTH = 300;
 
 interface Session {
   key: string;
-  expiresAt: number;
+  /** Absent when unlockTtlMinutes is 0: the session lasts until the process stops. */
+  expiresAt?: number;
   user: string;
 }
 
@@ -28,6 +30,7 @@ interface CipherRow {
 
 let session: Session | null = null;
 let expiryTimer: NodeJS.Timeout | undefined;
+let restoreTask: Promise<void> | undefined;
 let bwScript: string | undefined;
 /** `bw` keeps one data file and takes a lock; run one command at a time. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -131,19 +134,88 @@ function clearSession(): void {
   }
 }
 
-function armExpiry(expiresAt: number): void {
-  if (expiryTimer) clearTimeout(expiryTimer);
+function armExpiry(expiresAt?: number): void {
+  if (expiryTimer) {
+    clearTimeout(expiryTimer);
+    expiryTimer = undefined;
+  }
+  if (expiresAt === undefined) return;
   expiryTimer = setTimeout(() => {
     session = null;
     expiryTimer = undefined;
+    // A remembered key must not outlive the session it belongs to.
+    void deletePersistedSession().catch(() => undefined);
   }, Math.max(0, expiresAt - Date.now()));
   expiryTimer.unref();
 }
 
 function currentStatus(): { locked: boolean; expiresAt?: string; user?: string } {
-  if (session && session.expiresAt <= Date.now()) clearSession();
+  if (session?.expiresAt !== undefined && session.expiresAt <= Date.now()) clearSession();
   if (!session) return { locked: true };
-  return { locked: false, expiresAt: new Date(session.expiresAt).toISOString(), user: session.user };
+  return {
+    locked: false,
+    ...(session.expiresAt === undefined ? {} : { expiresAt: new Date(session.expiresAt).toISOString() }),
+    user: session.user,
+  };
+}
+
+async function persistSession(current: Session): Promise<void> {
+  const file = path.join(await ensureDataDir(), "session.json");
+  await writeFile(file, `${JSON.stringify(current)}\n`, { mode: 0o600 });
+}
+
+async function deletePersistedSession(): Promise<void> {
+  try {
+    await unlink(path.join(await ensureDataDir(), "session.json"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+async function readPersistedSession(): Promise<Session | null> {
+  try {
+    const parsed = JSON.parse(await readFile(path.join(dataDir(), "session.json"), "utf8")) as Partial<Session>;
+    if (typeof parsed.key !== "string" || parsed.key.length === 0) return null;
+    if (typeof parsed.user !== "string") return null;
+    if (parsed.expiresAt !== undefined && typeof parsed.expiresAt !== "number") return null;
+    return {
+      key: parsed.key,
+      user: parsed.user,
+      ...(typeof parsed.expiresAt === "number" ? { expiresAt: parsed.expiresAt } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function restoreSession(): Promise<void> {
+  if (session) return;
+  const saved = await readPersistedSession();
+  if (!saved) return;
+  if (saved.expiresAt !== undefined && saved.expiresAt <= Date.now()) {
+    await deletePersistedSession();
+    return;
+  }
+  try {
+    // Session keys never expire on the server; ask the CLI whether this one still opens.
+    await runBw(["unlock", "--check"], { BW_SESSION: saved.key }, 30_000);
+  } catch {
+    await deletePersistedSession();
+    return;
+  }
+  session = saved;
+  armExpiry(saved.expiresAt);
+}
+
+/** Runs the restore at most once; every RPC and tool waits for it. */
+function ensureRestored(): Promise<void> {
+  restoreTask ??= serial(restoreSession).catch(() => undefined);
+  return restoreTask;
+}
+
+/** Resolves once a remembered session had its chance to come back. */
+export async function ready(): Promise<void> {
+  await ensureRestored();
 }
 
 function requireSession(): Session {
@@ -157,7 +229,7 @@ export function sessionKey(): string {
   return requireSession().key;
 }
 
-async function unlock(settings: VaultSettings, masterPassword: string): Promise<{ expiresAt: string }> {
+async function unlock(settings: VaultSettings, masterPassword: string): Promise<{ expiresAt?: string }> {
   const values = await readValues(settings);
   const serverUrl = values.serverUrl.trim();
   const email = values.email.trim();
@@ -189,10 +261,16 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
     const key = stdout.trim();
     if (!key) throw new Error("unlock_failed");
 
-    const expiresAt = Date.now() + Math.max(1, Math.floor(values.unlockTtlMinutes)) * 60_000;
+    const ttlMinutes = Math.max(0, Math.floor(values.unlockTtlMinutes));
+    const expiresAt = ttlMinutes === 0 ? undefined : Date.now() + ttlMinutes * 60_000;
     session = { key, expiresAt, user: email };
     armExpiry(expiresAt);
-    return { expiresAt: new Date(expiresAt).toISOString() };
+    if (values.rememberSession) {
+      await persistSession(session).catch((error: unknown) => {
+        console.error("Could not save the Bitwarden session key", error);
+      });
+    }
+    return expiresAt === undefined ? {} : { expiresAt: new Date(expiresAt).toISOString() };
   } catch (error) {
     const message = describe(error);
     // The password only travels in the environment, but never echo it even if a
@@ -203,6 +281,7 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
 
 async function lock(): Promise<{ locked: true }> {
   clearSession();
+  await deletePersistedSession();
   await removeIssuedFiles();
   return { locked: true };
 }
@@ -230,7 +309,7 @@ async function listNames(settings: VaultSettings): Promise<{ items: string[] }> 
 }
 
 export interface Vault {
-  unlock(input: { masterPassword: string }): Promise<{ expiresAt: string }>;
+  unlock(input: { masterPassword: string }): Promise<{ expiresAt?: string }>;
   lock(): Promise<{ locked: true }>;
   status(): Promise<{ locked: boolean; expiresAt?: string; user?: string }>;
   test(): Promise<{ items: string[] }>;
@@ -238,12 +317,32 @@ export interface Vault {
 }
 
 export function createVault(settings: VaultSettings): Vault {
+  const unsubscribe = settings.subscribe(async (state) => {
+    if (state.status !== "ready") return;
+    if (!state.values.rememberSession) {
+      await deletePersistedSession();
+      return;
+    }
+    // Turning the switch on remembers the session that is already open.
+    if (session) await persistSession(session);
+  });
+  void ensureRestored();
   return {
-    unlock: (input) => serial(() => unlock(settings, input.masterPassword)),
+    unlock: async (input) => {
+      await ensureRestored();
+      return serial(() => unlock(settings, input.masterPassword));
+    },
     lock: () => serial(() => lock()),
-    status: async () => currentStatus(),
-    test: () => serial(() => listNames(settings)),
+    status: async () => {
+      await ensureRestored();
+      return currentStatus();
+    },
+    test: async () => {
+      await ensureRestored();
+      return serial(() => listNames(settings));
+    },
     dispose: async () => {
+      unsubscribe();
       clearSession();
       await removeIssuedFiles();
     },

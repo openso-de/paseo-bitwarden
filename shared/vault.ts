@@ -4,7 +4,8 @@ import { z } from "zod";
 export const unlockRpc = defineRpc({
   name: "vault.unlock",
   input: z.object({ masterPassword: z.string().min(1) }),
-  output: z.object({ expiresAt: z.string() }),
+  // Absent when unlockTtlMinutes is 0: the session lasts until Paseo restarts.
+  output: z.object({ expiresAt: z.string().optional() }),
 });
 
 export const lockRpc = defineRpc({

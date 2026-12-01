@@ -1,11 +1,11 @@
 import { defineAgentTool, type PluginSettings } from "@getpaseo/plugin/server";
-import { appendFile, mkdir } from "node:fs/promises";
-import os from "node:os";
+import { appendFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { ensureDataDir } from "./data";
 import { removeIssuedFile, writeSecretFile } from "./files";
-import { readValues, runBw, sessionKey, type Vault } from "./vault";
+import { readValues, ready, runBw, sessionKey, type Vault } from "./vault";
 
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
 
@@ -13,17 +13,8 @@ interface Cipher {
   login?: { password?: string };
 }
 
-/**
- * No Paseo data directory exists for plugins. The daemon home is passed to the
- * plugin process as PASEO_HOME; the audit log lives beside the plugin settings.
- */
-function auditPath(): string {
-  return path.join(process.env.PASEO_HOME ?? os.homedir(), "plugin-data", "paseo-bitwarden", "audit.jsonl");
-}
-
 async function audit(agentId: string, item: string): Promise<void> {
-  const file = auditPath();
-  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const file = path.join(await ensureDataDir(), "audit.jsonl");
   await appendFile(file, `${JSON.stringify({ time: new Date().toISOString(), agentId, item })}\n`, {
     mode: 0o600,
   });
@@ -50,6 +41,7 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
       "Write the named secret to a short-lived file and return its path. Only item names on the plugin allowlist work. The value is never returned in the tool result.",
     input: z.object({ name: z.string().min(1).describe("Item name from the plugin allowlist") }),
     async execute({ name }, { agent }) {
+      await ready();
       const key = sessionKey();
       const values = await readValues(settings);
       if (!values.allowedItems.includes(name)) throw new Error("not_allowed");

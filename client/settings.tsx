@@ -1,30 +1,27 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
   SettingsInput,
   SettingsSection,
-  type SettingsInputHandle,
+  SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Text } from "react-native";
 import { type VaultSettingsValues, vaultSettings } from "../shared/settings";
-import { type VaultStatus, lockRpc, statusRpc, testRpc, unlockRpc } from "../shared/vault";
+import { UnlockPanel } from "./unlock-panel";
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** Trim empty fields and keep both lifetimes at one minute or more. */
+/** Trim empty fields, keep the file lifetime at one second or more, 0 means no session limit. */
 function clean(values: VaultSettingsValues): VaultSettingsValues {
+  const ttl = Number.isFinite(values.unlockTtlMinutes) ? Math.round(values.unlockTtlMinutes) : 30;
   return {
     ...values,
     serverUrl: values.serverUrl.trim(),
     email: values.email.trim(),
     collectionId: values.collectionId.trim(),
     allowedItems: values.allowedItems.map((name) => name.trim()).filter(Boolean),
-    unlockTtlMinutes: Math.max(1, Math.round(values.unlockTtlMinutes || 30)),
+    unlockTtlMinutes: Math.max(0, ttl),
     fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 120)),
     materializeDir: values.materializeDir.trim() || "~/.cache/paseo-bitwarden",
   };
@@ -32,35 +29,16 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
 
 export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
   const settings = useSettings(vaultSettings);
-  const unlock = useRpc(unlockRpc);
-  const lock = useRpc(lockRpc);
-  const getStatus = useRpc(statusRpc);
-  const test = useRpc(testRpc);
-
   const [draft, setDraft] = useState<VaultSettingsValues | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [password, setPassword] = useState("");
-  const [status, setStatus] = useState<VaultStatus | null>(null);
-  const [items, setItems] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const passwordRef = useRef<SettingsInputHandle | null>(null);
 
   useEffect(() => {
     if (settings.status === "ready") setDraft((current) => current ?? settings.values);
   }, [settings]);
 
-  useEffect(() => {
-    void getStatus({}).then(setStatus, () => setStatus(null));
-  }, [getStatus]);
-
   const styles = useMemo(
     () => ({
-      body: { color: theme.colors.foreground, fontSize: 13, lineHeight: 19 },
       muted: { color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 19 },
-      danger: { color: theme.colors.statusDanger, fontSize: 13, lineHeight: 19 },
-      success: { color: theme.colors.statusSuccess, fontSize: 13, lineHeight: 19 },
-      stack: { gap: 6 },
     }),
     [theme],
   );
@@ -75,34 +53,6 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     const saved = await settings.save(clean(draft), settings.revision);
     setSaveFailed(!saved);
   }
-
-  async function refresh() {
-    try {
-      setStatus(await getStatus({}));
-    } catch {
-      setStatus(null);
-    }
-  }
-
-  function act(task: () => Promise<void>) {
-    setBusy(true);
-    setActionError(null);
-    void task()
-      .catch((error: unknown) => setActionError(errorText(error)))
-      .finally(() => setBusy(false));
-  }
-
-  function clearPassword() {
-    setPassword("");
-    passwordRef.current?.replaceText("");
-  }
-
-  const sessionText = status
-    ? status.locked
-      ? "Locked"
-      : `Unlocked as ${status.user ?? "the configured user"} until ${new Date(status.expiresAt ?? 0).toLocaleTimeString()}`
-    : "Status unknown";
-  const sessionStyle = status && !status.locked ? styles.success : styles.muted;
 
   return (
     <>
@@ -150,7 +100,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
           />
           <SettingsInput
             label="File lifetime (seconds)"
-            hint="A handed-out file is deleted after this many seconds, and when the session is locked."
+            hint="The value sits as plaintext on disk for this many seconds, then the file is deleted. Locking deletes it too."
             initialValue={String(draft?.fileTtlSeconds ?? "")}
             onChangeText={(text) => update({ fileTtlSeconds: Number(text) || 0 })}
             disabled={!draft}
@@ -164,13 +114,24 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Session" info="The session key stays in daemon memory and is forgotten after the lifetime. Nothing secret is written to disk.">
+      <SettingsSection
+        title="Session"
+        info="The session key stays in daemon memory. With Remember the unlock it is also written as a 0600 file under the daemon home, so a restart comes back unlocked."
+      >
         <SettingsCard>
           <SettingsInput
             label="Unlock lifetime (minutes)"
-            hint="After this many minutes the session is locked again."
+            hint="0 keeps the session until Paseo restarts or you lock it. 30 is the default."
+            placeholder="30"
             initialValue={String(draft?.unlockTtlMinutes ?? "")}
-            onChangeText={(text) => update({ unlockTtlMinutes: Number(text) || 0 })}
+            onChangeText={(text) => update({ unlockTtlMinutes: Number(text) })}
+            disabled={!draft}
+          />
+          <SettingsSwitch
+            label="Remember the unlock"
+            hint="Stores the session key on disk. Only use this on a machine that only runs Paseo, and only with a Vaultwarden user that holds nothing else."
+            value={draft?.rememberSession ?? false}
+            onValueChange={(rememberSession) => update({ rememberSession })}
             disabled={!draft}
           />
         </SettingsCard>
@@ -183,69 +144,11 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         />
       </SettingsSection>
 
-      <SettingsSection title="Unlock" info="The master password goes to the CLI through its environment, never through an argument.">
-        <SettingsCard>
-          <SettingsInput
-            ref={passwordRef}
-            label="Master password"
-            hint="Used for this unlock only. Stored nowhere."
-            secureTextEntry
-            onChangeText={setPassword}
-          />
-          <SettingsAction
-            label="Session"
-            actionLabel={busy ? "Working..." : "Unlock"}
-            onPress={() =>
-              act(async () => {
-                await unlock({ masterPassword: password });
-                clearPassword();
-                setItems(null);
-                await refresh();
-              })
-            }
-            disabled={busy || password.length === 0}
-          />
-          <SettingsAction
-            label="Lock now"
-            actionLabel="Lock"
-            onPress={() =>
-              act(async () => {
-                await lock({});
-                clearPassword();
-                setItems(null);
-                await refresh();
-              })
-            }
-            disabled={busy || (status?.locked ?? true)}
-          />
-          <SettingsAction
-            label="Test the collection"
-            actionLabel={busy ? "Working..." : "List items"}
-            hint="Lists item names only, never values."
-            onPress={() =>
-              act(async () => {
-                const result = await test({});
-                setItems(result.items);
-              })
-            }
-            disabled={busy || (status?.locked ?? true)}
-          />
-        </SettingsCard>
-        <View style={styles.stack}>
-          <Text style={sessionStyle}>{sessionText}</Text>
-          {actionError ? <Text style={styles.danger}>{actionError}</Text> : null}
-          {items
-            ? items.length > 0
-              ? items.map((name) => (
-                  <Text key={name} style={styles.body}>
-                    {name}
-                  </Text>
-                ))
-              : items.length === 0
-                ? <Text style={styles.muted}>No items in this collection.</Text>
-                : null
-            : null}
-        </View>
+      <SettingsSection
+        title="Unlock"
+        info="The master password goes to the CLI through its environment, never through an argument."
+      >
+        <UnlockPanel theme={theme} />
       </SettingsSection>
 
       <SettingsSection title="Limits">

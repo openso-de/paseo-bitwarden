@@ -6,11 +6,13 @@ after the configured lifetime, and never sees the secret in the tool result.
 
 ## How it works
 
-The plugin runs the Bitwarden CLI from its own `node_modules`, one process per call. The master
+An **Unlock** surface opens from the plugin settings, a sidebar row, or the Command Center. The master
 password reaches the CLI through its environment, never through arguments, a settings file, or a log
 line. The session key returned by the unlock stays in daemon memory and is forgotten after the
-configured lifetime, 30 minutes by default. Vaultwarden has no server-side session expiry, so the
-plugin enforces the limit itself.
+configured lifetime, 30 minutes by default; 0 keeps it until Paseo restarts. Vaultwarden has no
+server-side session expiry, so the plugin enforces the limit itself. The optional **Remember the
+unlock** switch also writes the key to a `0600` file under the daemon home, so a restart comes back
+unlocked; locking or the end of the lifetime deletes it.
 
 Three tools are attached to every Paseo agent on the daemon: `secret_get` writes an item's password
 to a file and returns its path, `secret_list` returns the allowlist, and `secret_lock` locks the
@@ -30,14 +32,15 @@ through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon s
 ## Settings and data
 
 The settings document holds the server URL, email, collection ID, the item allowlist, the unlock
-lifetime, the file lifetime, and the output directory. It holds no secret. The plugin writes only
+lifetime, the remember switch, the file lifetime, and the output directory. It holds no secret. The plugin writes only
 locally: the handed-out secret files, the audit log under the daemon home, and the Bitwarden CLI's
 own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden server.
 
 ## Limits
 
 A handed-out file is plaintext on disk until it expires, and anything running as the daemon user can
-read it during that window. After an unlock, the session key reads everything the Vaultwarden user
+read it during that window. With **Remember the unlock** on, the session key is a readable file for
+as long as it lives, and it opens everything the Vaultwarden user can see. After an unlock, the session key reads everything the Vaultwarden user
 can see; the collection and the allowlist narrow what this plugin hands out, not what the key can
 open. The audit log is a plain file, not tamper-proof. The plugin never claims to protect a secret
 from the agent process itself.

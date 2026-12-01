@@ -14,7 +14,10 @@ export const vaultSettings = defineSettings({
     email: z.string().default(""),
     collectionId: z.string().default(""),
     allowedItems: z.array(z.string()).default([]),
-    unlockTtlMinutes: z.number().int().min(1).default(30),
+    /** 0 keeps the session until the plugin process stops or the vault is locked. */
+    unlockTtlMinutes: z.number().int().min(0).default(30),
+    /** Store the session key under the daemon home so a restart keeps the vault open. */
+    rememberSession: z.boolean().default(false),
     fileTtlSeconds: z.number().int().min(1).default(120),
     materializeDir: z.string().default("~/.cache/paseo-bitwarden"),
   }),
