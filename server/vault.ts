@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { removeIssuedFiles } from "./files";
 
 type Values = z.output<typeof vaultSettings.schema>;
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
@@ -83,10 +84,11 @@ function describe(error: unknown): string {
   }
   if (/invalid session|not logged in|session key/iu.test(clean)) return "locked";
   if (/rate limit/iu.test(clean)) return "rate_limited";
+  if (/not found/iu.test(clean)) return "not_found";
   return clean.slice(0, MAX_ERROR_LENGTH) || "bw_failed";
 }
 
-async function runBw(
+export async function runBw(
   args: string[],
   env: NodeJS.ProcessEnv = {},
   timeout = 60_000,
@@ -115,7 +117,7 @@ async function readStatus(): Promise<{ serverUrl?: string; status?: string }> {
   }
 }
 
-async function readValues(settings: VaultSettings): Promise<Values> {
+export async function readValues(settings: VaultSettings): Promise<Values> {
   const state = await settings.read();
   if (state.status !== "ready") throw new Error("settings_invalid");
   return state.values;
@@ -148,6 +150,11 @@ function requireSession(): Session {
   currentStatus();
   if (!session) throw new Error("locked");
   return session;
+}
+
+/** The session key, or `locked`. Only server code calls `bw` with it. */
+export function sessionKey(): string {
+  return requireSession().key;
 }
 
 async function unlock(settings: VaultSettings, masterPassword: string): Promise<{ expiresAt: string }> {
@@ -194,8 +201,9 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
   }
 }
 
-function lock(): { locked: true } {
+async function lock(): Promise<{ locked: true }> {
   clearSession();
+  await removeIssuedFiles();
   return { locked: true };
 }
 
@@ -226,15 +234,18 @@ export interface Vault {
   lock(): Promise<{ locked: true }>;
   status(): Promise<{ locked: boolean; expiresAt?: string; user?: string }>;
   test(): Promise<{ items: string[] }>;
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 
 export function createVault(settings: VaultSettings): Vault {
   return {
     unlock: (input) => serial(() => unlock(settings, input.masterPassword)),
-    lock: () => serial(async () => lock()),
+    lock: () => serial(() => lock()),
     status: async () => currentStatus(),
     test: () => serial(() => listNames(settings)),
-    dispose: clearSession,
+    dispose: async () => {
+      clearSession();
+      await removeIssuedFiles();
+    },
   };
 }

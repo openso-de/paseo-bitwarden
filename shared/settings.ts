@@ -15,7 +15,6 @@ export const vaultSettings = defineSettings({
     collectionId: z.string().default(""),
     allowedItems: z.array(z.string()).default([]),
     unlockTtlMinutes: z.number().int().min(1).default(30),
-    rememberSession: z.boolean().default(false),
     fileTtlSeconds: z.number().int().min(1).default(120),
     materializeDir: z.string().default("~/.cache/paseo-bitwarden"),
   }),

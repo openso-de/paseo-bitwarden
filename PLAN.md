@@ -36,7 +36,7 @@ Vaultwarden ist Ende-zu-Ende-verschlüsselt. Der Server speichert nur Chiffrat; 
 | Store | Vaultwarden, Password-Manager-API, Client `bw` |
 | Unlock | **Mensch gibt das Master-Passwort ein.** Kein Passwort in einer Datei, kein Auto-Unlock beim Start |
 | Session | im Speicher des Daemon-Prozesses, TTL in Minuten, Standard 30 |
-| „Merken" | optionale Checkbox; dann liegt der Session-Key unter `plugin-data/` und überlebt Restart |
+| „Merken" | **verworfen** (Operator-Entscheidung vor Schnitt 2): Session nur im Speicher, kein Key auf Platte |
 | Scope | eigener Vaultwarden-User pro VM, Mitglied einer Organization, Zugriff auf **eine** Collection |
 | Allowlist | zusätzlich Item-Namen im Plugin; alles andere wird abgewiesen, bevor `bw` läuft |
 | Ausgabe an den Agenten | **Pfad** zu einer 0600-Datei mit kurzer Lebensdauer, nie der Wert |
@@ -73,7 +73,6 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `collectionId` | string | – | Die eine Collection, aus der gelesen werden darf |
 | `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben darf |
 | `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys |
-| `rememberSession` | boolean | `false` | Session-Key in `plugin-data/` ablegen |
 | `fileTtlSeconds` | number | `120` | Lebensdauer der ausgegebenen Datei |
 | `materializeDir` | string | `~/.cache/paseo-bitwarden` | Zielverzeichnis der Dateien |
 
@@ -120,7 +119,7 @@ Regeln:
 1. `locked` → Fehler `locked`.
 2. `name` nicht in `allowedItems` → Fehler `not_allowed`.
 3. `bw get item "<name>" --session "$BW_SESSION" --raw` → JSON.
-4. Wert aus `login.password` oder dem Custom Field `value` (Reihenfolge in der Doku des Items festlegen, nicht raten).
+4. Wert aus `login.password`. Custom Fields werden nicht gelesen (Entscheidung vor Schnitt 2).
 5. Datei schreiben, Pfad zurückgeben, Audit-Zeile schreiben.
 
 Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). Das ist unkritisch, solange die Collection-Grenze stimmt.
@@ -135,7 +134,7 @@ Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). D
 - Session im Speicher + TTL-Timer.
 - Akzeptanz: gegen eine echte Vaultwarden-Instanz entsperren, `vault.test` listet Item-Namen der Collection, nach TTL ist `vault.status` wieder `locked`.
 
-### Schnitt 2 — Ausgabe und Audit
+### Schnitt 2 — Ausgabe und Audit — **gebaut**
 
 - `secret_get`, `secret_list`, `secret_lock`.
 - Datei-Materialisierung mit `fileTtlSeconds`, atomar, `0600`.
@@ -144,7 +143,7 @@ Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). D
 
 ### Schnitt 3 — Komfort
 
-- `rememberSession` mit Restart-Prüfung.
+- ~~`rememberSession` mit Restart-Prüfung~~ — verworfen.
 - Git-Credential-Helper im Paseo-Image, der `secret_get`-artig über eine lokale RPC oder ein kleines CLI den Token holt. **Eigener Schnitt, eigenes Repo-Change in `docker-templates`.**
 - Zweiter Backend-Pfad nur wenn nötig; der Name `paseo-bitwarden` bleibt.
 
@@ -166,11 +165,11 @@ Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). D
 ## 14. Offene Fragen an den Operator
 
 1. Vaultwarden bestätigt (kein Bitwarden SM). Sind **Organisationen und Collections** in der Instanz aktiviert?
-2. Sollen Item-Werte aus `login.password`, aus einem benannten Custom Field, oder beides gelesen werden? Das muss vor Schnitt 2 festgelegt sein.
+2. ~~`login.password`, Custom Field oder beides?~~ Beantwortet: nur `login.password`.
 3. Standard-TTL: 30 Minuten oder länger?
-4. „Merken" standardmäßig aus — bestätigt?
+4. ~~„Merken" standardmäßig aus?~~ Beantwortet: „Merken" wird nicht gebaut.
 5. Welche Items gehören in die erste Allowlist? (Vorschlag: `git-token`, `deepseek-key`)
-6. Soll das Plugin auch **schreiben** dürfen (Item anlegen/ändern), oder nur lesen? Vorschlag: nur lesen.
+6. ~~Schreiben oder nur lesen?~~ Beantwortet: nur lesen.
 
 ## 14a. Warum kein Bitwarden-SDK
 
@@ -196,7 +195,7 @@ Plugin-Abhängigkeiten sind erlaubt: Laufzeitbibliotheken gehören in `dependenc
 
 ### 17.1 Stand
 
-Schnitt 1 gebaut, typechecked und gegen eine echte Vaultwarden-Instanz getestet (Vaultwarden 1.37.5, `@bitwarden/cli` 2026.11.1, Paseo 0.18.1). Schnitt 2 und 3 sind offen.
+Schnitt 1 und 2 gebaut, typechecked und gegen eine echte Vaultwarden-Instanz getestet (Vaultwarden 1.37.5, `@bitwarden/cli` 2026.11.1, Paseo 0.18.1). Schnitt 3 ist offen.
 
 ### 17.2 Korrekturen am Plan (Doku und Realität schlagen den Plan)
 
@@ -233,3 +232,27 @@ Aufbau: Vaultwarden 1.37.5 als Wegwerf-Container (`SIGNUPS_ALLOWED=true`), ein U
 - §14.6 nur lesen: durch den Zuschnitt bestätigt, die Tools aus Schnitt 2 lesen nur.
 - §14.1 Organisation und Collections: in der Testinstanz angelegt, Vaultwarden 1.37 kann das per API.
 - Neu: Ablageort für Audit und ein eventuelles Session-Merken (§17.2 Punkt 5).
+
+### 17.5 Schnitt 2: Entscheidungen und Testprotokoll
+
+Entscheidungen des Operators vor dem Bau:
+
+1. **Wertquelle:** nur `login.password`. Ein fehlendes oder leeres Passwort ist `no_value`; Custom Fields werden bewusst nicht gelesen.
+2. **Audit-Ablage:** `<PASEO_HOME>/plugin-data/paseo-bitwarden/audit.jsonl`, eine JSON-Zeile je Ausgabe mit `time`, `agentId`, `item`. Kein Wert, kein Dateipfad. Schlägt der Audit-Schreibvorgang fehl, wird die Datei wieder gelöscht und der Aufruf schlägt fehl.
+3. **`rememberSession`:** verworfen. Der Session-Key bleibt ausschließlich im Speicher, das Feld ist aus dem Settings-Schema entfernt (zod strippt es aus alten Dokumenten, keine Migration nötig).
+
+Umsetzung: `secret_get`, `secret_list`, `secret_lock` als `defineAgentTool`, angehängt über `agent.open.before` (nur wenn der Daemon `daemon.mcp.injectIntoAgents` aktiviert hat). Datei: Verzeichnis `0700`, Datei `0600`, temp + `rename`, `~` wird aufgelöst, Dateiname `<bereinigter Name>-<4 Byte hex>`, Timer löscht nach `fileTtlSeconds`; `vault.lock` und der Agent-Tool-Aufruf `secret_lock` löschen alle noch offenen Dateien.
+
+Testprotokoll (echter Agent-Turn im Test-Daemon, Provider pi/deepseek-flash, drei Items, `allowedItems = ["git-token","test-key"]`):
+
+| Fall | Ergebnis |
+| --- | --- |
+| `secret_get("git-token")` | Tool-Ergebnis enthält nur `path` und `expiresAt`; Datei `0600`, Verzeichnis `0700`, Inhalt exakt der Vault-Wert |
+| `secret_get("forbidden-key")` | `isError: true`, Text `not_allowed`, kein `bw`-Aufruf, keine Audit-Zeile |
+| `secret_list` | `["git-token","test-key"]`, keine Vault-Inhalte |
+| Datei-Lebensdauer 3 s | Datei nach 6 s weg |
+| `secret_lock` | Session `locked`, Verzeichnis leer |
+| `secret_get` bei gesperrter Session | `locked` |
+| Audit | drei Zeilen mit Zeit, echter Agent-ID, Item-Name |
+| Logs und Transkripte | kein Item-Wert, kein Master-Passwort |
+

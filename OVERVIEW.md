@@ -1,35 +1,43 @@
 # Bitwarden Secrets
 
-Unlocks a self-hosted Vaultwarden vault from Paseo. An agent asks Paseo for a named secret and gets a
-short-lived file path instead of the value. This release covers the unlock: a settings screen plus
-`vault.unlock`, `vault.lock`, `vault.status`, and `vault.test`.
+Unlocks a self-hosted Vaultwarden vault from Paseo and gives an agent a named secret as a short-lived
+file path instead of the value. The agent asks for an item name, gets a `0600` file that disappears
+after the configured lifetime, and never sees the secret in the tool result.
 
 ## How it works
 
 The plugin runs the Bitwarden CLI from its own `node_modules`, one process per call. The master
 password reaches the CLI through its environment, never through arguments, a settings file, or a log
 line. The session key returned by the unlock stays in daemon memory and is forgotten after the
-configured lifetime, 30 minutes by default; there is no timer on the server side, so the plugin
-enforces the limit itself.
+configured lifetime, 30 minutes by default. Vaultwarden has no server-side session expiry, so the
+plugin enforces the limit itself.
+
+Three tools are attached to every Paseo agent on the daemon: `secret_get` writes an item's password
+to a file and returns its path, `secret_list` returns the allowlist, and `secret_lock` locks the
+vault and deletes the files. Only item names on the allowlist are served; anything else is refused
+before the CLI runs. Every handed-out secret adds one line to an audit log with the time, the agent
+ID, and the item name.
 
 ## Setup
 
 The daemon machine needs Node 22 and the plugin folder needs `npm install`, which brings the
-Bitwarden CLI. Enter the Vaultwarden base URL, the user's email, and the collection ID in the plugin
-settings, then unlock with the master password. The server URL must use HTTPS: the Bitwarden CLI
-refuses plain HTTP. A private CA has to be trusted by the daemon process through
-`NODE_EXTRA_CA_CERTS`.
+Bitwarden CLI. Enter the Vaultwarden base URL, the user's email, the collection ID, and the allowed
+item names in the plugin settings, then unlock with the master password. The server URL must use
+HTTPS: the Bitwarden CLI refuses plain HTTP. A private CA has to be trusted by the daemon process
+through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon sets
+`daemon.mcp.injectIntoAgents` to true.
 
 ## Settings and data
 
 The settings document holds the server URL, email, collection ID, the item allowlist, the unlock
-lifetime, the file lifetime, the output directory, and the remember switch. It holds no secret.
-`vault.test` reads item names of one collection and returns only the names. Nothing leaves the
-machine: the plugin talks to the configured Vaultwarden server and nowhere else.
+lifetime, the file lifetime, and the output directory. It holds no secret. The plugin writes only
+locally: the handed-out secret files, the audit log under the daemon home, and the Bitwarden CLI's
+own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden server.
 
 ## Limits
 
-After an unlock, anything the Vaultwarden user can see is readable with the session key by any
-process that has it. The collection and the allowlist narrow what this plugin hands out; they do not
-isolate the vault from the agent. This release hands out no files or values yet, and nothing is
-written to disk.
+A handed-out file is plaintext on disk until it expires, and anything running as the daemon user can
+read it during that window. After an unlock, the session key reads everything the Vaultwarden user
+can see; the collection and the allowlist narrow what this plugin hands out, not what the key can
+open. The audit log is a plain file, not tamper-proof. The plugin never claims to protect a secret
+from the agent process itself.

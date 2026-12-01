@@ -5,7 +5,6 @@ import {
   SettingsCard,
   SettingsInput,
   SettingsSection,
-  SettingsSwitch,
   type SettingsInputHandle,
 } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -137,7 +136,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Access" info="These limits apply when the plugin hands out secrets.">
+      <SettingsSection title="Access" info="Items on the allowlist can be handed out as short-lived 0600 files. Everything else is refused before the CLI runs.">
         <SettingsCard>
           <SettingsInput
             label="Allowed items"
@@ -151,7 +150,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
           />
           <SettingsInput
             label="File lifetime (seconds)"
-            hint="Delete a handed-out file after this many seconds."
+            hint="A handed-out file is deleted after this many seconds, and when the session is locked."
             initialValue={String(draft?.fileTtlSeconds ?? "")}
             onChangeText={(text) => update({ fileTtlSeconds: Number(text) || 0 })}
             disabled={!draft}
@@ -165,7 +164,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Session" info="The session key stays in daemon memory and is forgotten after the lifetime.">
+      <SettingsSection title="Session" info="The session key stays in daemon memory and is forgotten after the lifetime. Nothing secret is written to disk.">
         <SettingsCard>
           <SettingsInput
             label="Unlock lifetime (minutes)"
@@ -173,13 +172,6 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             initialValue={String(draft?.unlockTtlMinutes ?? "")}
             onChangeText={(text) => update({ unlockTtlMinutes: Number(text) || 0 })}
             disabled={!draft}
-          />
-          <SettingsSwitch
-            label="Remember session"
-            hint="Not in this release: the session is never written to disk yet."
-            value={draft?.rememberSession ?? false}
-            onValueChange={(rememberSession) => update({ rememberSession })}
-            disabled
           />
         </SettingsCard>
         <SettingsAction
