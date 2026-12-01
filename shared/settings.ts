@@ -20,6 +20,16 @@ export const vaultSettings = defineSettings({
     envItems: z.record(z.string(), z.string()).default({}),
     /** Git host -> item name. The agent's git asks the plugin for these credentials. */
     gitCredentialItems: z.record(z.string(), z.string()).default({}),
+    /** Workspace id -> extra or replaced mappings for that workspace. */
+    workspaceOverrides: z
+      .record(
+        z.string(),
+        z.object({
+          envItems: z.record(z.string(), z.string()).default({}),
+          gitCredentialItems: z.record(z.string(), z.string()).default({}),
+        }),
+      )
+      .default({}),
     /** 0 keeps the session until the plugin process stops or the vault is locked. */
     unlockTtlMinutes: z.number().int().min(0).default(30),
     /** Store the session key under the daemon home so a restart keeps the vault open. */

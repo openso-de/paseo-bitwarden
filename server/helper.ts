@@ -5,11 +5,11 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import type { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { effectiveMappings } from "../shared/mappings";
 import { ensureDataDir } from "./data";
 import { readLogins, readValues } from "./vault";
 
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
-type Values = z.output<typeof vaultSettings.schema>;
 
 /** Localhost only; the agent's git process runs in the same machine or container. */
 const PORT = Number(process.env.PASEO_BITWARDEN_HELPER_PORT ?? 8787);
@@ -40,7 +40,12 @@ process.stdin.on("end", () => {
     {
       host: "127.0.0.1",
       port: __PORT__,
-      path: "/git-credential?host=" + encodeURIComponent(match[1]),
+      path:
+        "/git-credential?host=" +
+        encodeURIComponent(match[1]) +
+        (process.env.PASEO_BITWARDEN_WORKSPACE
+          ? "&workspace=" + encodeURIComponent(process.env.PASEO_BITWARDEN_WORKSPACE)
+          : ""),
       headers: { authorization: "Bearer " + token },
     },
     (response) => {
@@ -88,13 +93,14 @@ async function ensureToken(directory: string): Promise<string> {
 }
 
 async function answer(
-  name: keyof Values,
+  name: "envItems" | "gitCredentialItems",
   host: string,
+  workspaceId: string | null,
   settings: VaultSettings,
   res: import("node:http").ServerResponse,
 ): Promise<void> {
   const values = await readValues(settings);
-  const mapping = values[name] as Record<string, string>;
+  const mapping = effectiveMappings(values, workspaceId)[name];
   const item = mapping[host];
   if (!item) {
     res.writeHead(404, { "content-type": "text/plain" }).end("no_item");
@@ -142,7 +148,13 @@ export async function startGitHelper(settings: VaultSettings): Promise<GitHelper
           res.writeHead(401, { "content-type": "text/plain" }).end("unauthorized");
           return;
         }
-        await answer("gitCredentialItems", url.searchParams.get("host") ?? "", settings, res);
+        await answer(
+          "gitCredentialItems",
+          url.searchParams.get("host") ?? "",
+          url.searchParams.get("workspace"),
+          settings,
+          res,
+        );
       } catch (error) {
         const locked = error instanceof Error && error.message === "locked";
         res.writeHead(locked ? 423 : 500, { "content-type": "text/plain" }).end(locked ? "locked" : "error");

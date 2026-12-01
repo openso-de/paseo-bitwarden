@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { clearCredentials, readCredentials, writeCredentials } from "./server/credentials";
 import { startGitHelper } from "./server/helper";
 import { createSecretTools, envSecrets } from "./server/secrets";
+import { effectiveMappings } from "./shared/mappings";
 import { createVault, isLocked, readValues } from "./server/vault";
 import { vaultSettings } from "./shared/settings";
 import {
@@ -81,13 +82,19 @@ export default function contribute(server: PluginServerContext) {
     const next = { ...request, tools: [...request.tools, ...tools] };
     try {
       const values = await readValues(settings);
-      const gitMapped = Object.keys(values.gitCredentialItems).length > 0;
-      const needsVault = Object.keys(values.envItems).length > 0 || gitMapped;
+      const mappings = effectiveMappings(values, request.workspaceId);
+      const gitMapped = Object.keys(mappings.gitCredentialItems).length > 0;
+      const needsVault = Object.keys(mappings.envItems).length > 0 || gitMapped;
       if (needsVault && isLocked()) {
         await tellAboutLock(request.title, request.agentId, request.reason, request.background, request.purpose);
         return next;
       }
-      let env: Record<string, string> = await envSecrets(settings, values, request.env);
+      let env: Record<string, string> = await envSecrets(
+        settings,
+        mappings.envItems,
+        values.allowedItems,
+        request.env,
+      );
       const git = await helper;
       if (git && gitMapped && env.GIT_CONFIG_COUNT === undefined) {
         // git reads this from the environment; no image change and no .gitconfig edit.
@@ -96,6 +103,8 @@ export default function contribute(server: PluginServerContext) {
           GIT_CONFIG_COUNT: "1",
           GIT_CONFIG_KEY_0: "credential.helper",
           GIT_CONFIG_VALUE_0: git.scriptPath,
+          // The helper asks for the mapping that applies to this agent's workspace.
+          ...(request.workspaceId ? { PASEO_BITWARDEN_WORKSPACE: request.workspaceId } : {}),
         };
       }
       return { ...next, env };

@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.11.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.12.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -20,11 +20,12 @@ status indicator are built.
   collection are served, matching `vault.test`.
 - `secret_list()` returns the allowlist. `secret_lock()` locks the vault and deletes the files.
 - Item names not on `allowedItems` are refused before the CLI runs.
-- Environment variables: map a name to an item (`DEEPSEEK_API_KEY=pi-deepseek`) and every agent
-  starts with it. Only allowed items are injected; a locked vault injects nothing and the agent
-  starts without them.
-- Git: map `host=item` under **Git hosts**. Every agent then gets a `credential.helper` that asks
-  the plugin for that host's credentials, so `git push` works without a token on disk.
+- Environment variables: a table of name → item. Every agent starts with them. Only allowed items
+  are injected; a locked vault injects nothing and the agent starts without them.
+- Git: a table of host → item under **Git hosts**. Every agent then gets a `credential.helper` that
+  asks the plugin for that host's credentials, so `git push` works without a token on disk.
+- **Mappings for** switches the two tables between the defaults (all workspaces) and one workspace.
+  A workspace entry adds to the defaults or replaces single names; the allowlist stays global.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
@@ -60,8 +61,9 @@ status indicator are built.
 1. Install the plugin folder on the daemon and make sure plugins are enabled.
 2. Open the settings screen and fill in the server URL (`https://vault.example.com`), the user's
    email, and the collection ID. Leave the collection ID empty to use the personal vault.
-3. Add the item names the agent may receive to **Allowed items**, the optional `NAME=item` pairs to
-   **Environment variables**, and `host=item` pairs to **Git hosts**.
+3. Add the item names the agent may receive to **Allowed items**, then use the tables under
+   **Environment variables** and **Git hosts**. **Mappings for** selects whether you edit the
+   defaults or one workspace.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
@@ -108,6 +110,10 @@ endpoint on `127.0.0.1:8787` (override with `PASEO_BITWARDEN_HELPER_PORT`). Agen
 helper without an entry in `.gitconfig` and without an image change. The helper sends the request's
 host and a bearer token from a `0600` file; the plugin answers with the mapped item's username and
 password. A locked vault answers `423`, and git reports the missing credential.
+
+A workspace entry is merged over the defaults: `envItems` and `gitCredentialItems` of that workspace
+win key by key. Every referenced item still has to be on the global allowlist, so a workspace mapping
+can narrow or repoint, never widen.
 
 When an agent opens, the plugin reads the mapped items in one `bw list items` call and adds them to
 the launch environment. That environment is not saved with the agent; it exists in the provider

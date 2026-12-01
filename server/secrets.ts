@@ -8,7 +8,6 @@ import { removeIssuedFile, writeSecretFile } from "./files";
 import { assertUnlocked, readLogins, readValues, ready, type Vault } from "./vault";
 
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
-type Values = z.output<typeof vaultSettings.schema>;
 
 async function audit(agentId: string, item: string): Promise<void> {
   const file = path.join(await ensureDataDir(), "audit.jsonl");
@@ -24,10 +23,11 @@ async function audit(agentId: string, item: string): Promise<void> {
  */
 export async function envSecrets(
   settings: VaultSettings,
-  values: Values,
+  envItems: Record<string, string>,
+  allowedItems: string[],
   base: Record<string, string>,
 ): Promise<Record<string, string>> {
-  const pairs = Object.entries(values.envItems).filter(([, item]) => values.allowedItems.includes(item));
+  const pairs = Object.entries(envItems).filter(([, item]) => allowedItems.includes(item));
   if (pairs.length === 0) return base;
   assertUnlocked();
   const logins = await readLogins(settings, pairs.map(([, item]) => item));

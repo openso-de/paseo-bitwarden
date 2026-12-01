@@ -409,3 +409,12 @@ Testprotokoll (Test-Daemon, kein Vaultwarden nötig):
 | `vault.unlock` mit Datei, Server tot | `unreachable` (Credentials wurden gefunden, Login lief) |
 | `vault.credentials.clear` | Datei weg, `configured:false`, danach wieder `api_key_missing` |
 
+### 17.16 Mapping-Tabellen und Workspace-Overrides (0.12.0)
+
+- Die Komma-Felder für Environment-Variablen und Git-Hosts sind durch eine Tabellen-UI ersetzt (`client/mapping-editor.tsx`): eine Zeile pro Mapping mit zwei Eingabefeldern und Entfernen, darunter „Add". Das Settings-Format bleibt `Record<string,string>`.
+- Neu: `workspaceOverrides: Record<workspaceId, { envItems, gitCredentialItems }>`. Ein Workspace-Eintrag wird über die Defaults gemergt (pro Schlüssel), die Allowlist bleibt global und ist die harte Grenze — ein Workspace kann nur umbiegen oder ergänzen, nie etwas außerhalb der Allowlist erreichen.
+- Die Tabellen editieren den Scope, den **Mappings for** auswählt („All workspaces" = Defaults). Der Server wendet sie in `agent.open.before` über `effectiveMappings(values, request.workspaceId)` an; der Git-Helper bekommt die Workspace-ID über `PASEO_BITWARDEN_WORKSPACE` im Agent-Env und löst die Zuordnung serverseitig auf.
+- Warnzeile unter Access, wenn ein Mapping (irgendein Scope) auf ein Item außerhalb der Allowlist zeigt.
+
+Test: `effectiveMappings` als reine Funktion (Defaults unverändert, Workspace ersetzt einen Schlüssel und behält die übrigen Defaults, Workspace ergänzt einen Host, unbekannter Workspace nutzt Defaults) — 5/5 grün. Test-Daemon mit `workspaceOverrides` im Settings-Dokument: Plugin lädt, Agent startet, Notification bei gesperrtem Vault, keine Plugin-Fehler.
+
