@@ -27,8 +27,8 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
     allowedItems: values.allowedItems.map((name) => name.trim()).filter(Boolean),
     unlockTtlMinutes: Math.max(0, ttl),
     fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 300)),
-    workspaceOverrides: Object.fromEntries(
-      Object.entries(values.workspaceOverrides)
+    projectOverrides: Object.fromEntries(
+      Object.entries(values.projectOverrides)
         .map(
           ([id, override]) =>
             [
@@ -60,21 +60,27 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
   const [credentialBusy, setCredentialBusy] = useState(false);
   const [credentialError, setCredentialError] = useState<string | null>(null);
   const paseo = usePaseo();
-  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string }>>([]);
+  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
   const [scope, setScope] = useState("");
   const clientIdRef = useRef<SettingsInputHandle | null>(null);
   const clientSecretRef = useRef<SettingsInputHandle | null>(null);
 
   useEffect(() => {
     void paseo.workspaces.list().then(
-      (result) =>
-        setWorkspaces(
-          result.entries.map((workspace) => ({
-            id: workspace.id,
-            name: workspace.title?.trim() || workspace.name,
-          })),
-        ),
-      () => setWorkspaces([]),
+      (result) => {
+        const byProject = new Map<string, string>();
+        for (const workspace of result.entries) {
+          // Only repositories: Paseo's ad-hoc chat project has no repo to scope to.
+          if (workspace.projectKind !== "git") continue;
+          if (!byProject.has(workspace.projectId)) {
+            byProject.set(workspace.projectId, workspace.projectDisplayName);
+          }
+        }
+        setProjects(
+          [...byProject.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      },
+      () => setProjects([]),
     );
   }, [paseo]);
 
@@ -111,7 +117,7 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     ...new Set([
       ...Object.values(draft?.envItems ?? {}),
       ...Object.values(draft?.gitCredentialItems ?? {}),
-      ...Object.values(draft?.workspaceOverrides ?? {}).flatMap((override) => [
+      ...Object.values(draft?.projectOverrides ?? {}).flatMap((override) => [
         ...Object.values(override.envItems ?? {}),
         ...Object.values(override.gitCredentialItems ?? {}),
       ]),
@@ -138,10 +144,10 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     setDraft((current) => {
       if (!current) return current;
       if (!scope) return { ...current, [which]: next };
-      const existing = current.workspaceOverrides[scope] ?? { envItems: {}, gitCredentialItems: {} };
+      const existing = current.projectOverrides[scope] ?? { envItems: {}, gitCredentialItems: {} };
       return {
         ...current,
-        workspaceOverrides: { ...current.workspaceOverrides, [scope]: { ...existing, [which]: next } },
+        projectOverrides: { ...current.projectOverrides, [scope]: { ...existing, [which]: next } },
       };
     });
   }
@@ -263,9 +269,9 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         </SettingsCard>
         <SettingsSelect
           label="Mappings for"
-          hint="All workspaces edits the defaults. A workspace adds to them or replaces single names for that workspace only."
+          hint="All projects edits the defaults. A project adds to them or replaces single names for agents in that project."
           value={scope}
-          options={[{ label: "All workspaces", value: "" }, ...workspaces.map((workspace) => ({ label: workspace.name, value: workspace.id }))]}
+          options={[{ label: "All projects", value: "" }, ...projects.map((project) => ({ label: project.name, value: project.id }))]}
           onValueChange={setScope}
         />
         {unlisted.length > 0 ? (
@@ -276,14 +282,14 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
       </SettingsSection>
 
       <SettingsSection
-        title={scope ? "Environment variables (workspace)" : "Environment variables"}
+        title={scope ? "Environment variables (project)" : "Environment variables"}
         info="Set when an agent starts; only allowed items count."
       >
         <SettingsCard>
           <MappingEditor
             key={`env-${scope}`}
             theme={theme}
-            value={scope ? (draft.workspaceOverrides[scope]?.envItems ?? {}) : draft.envItems}
+            value={scope ? (draft.projectOverrides[scope]?.envItems ?? {}) : draft.envItems}
             onChange={(next) => setMapping("envItems", next)}
             keyPlaceholder="DEEPSEEK_API_KEY"
             valuePlaceholder="pi-deepseek"
@@ -293,14 +299,14 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
       </SettingsSection>
 
       <SettingsSection
-        title={scope ? "Git hosts (workspace)" : "Git hosts"}
+        title={scope ? "Git hosts (project)" : "Git hosts"}
         info="Agents get a git credential helper for these hosts."
       >
         <SettingsCard>
           <MappingEditor
             key={`git-${scope}`}
             theme={theme}
-            value={scope ? (draft.workspaceOverrides[scope]?.gitCredentialItems ?? {}) : draft.gitCredentialItems}
+            value={scope ? (draft.projectOverrides[scope]?.gitCredentialItems ?? {}) : draft.gitCredentialItems}
             onChange={(next) => setMapping("gitCredentialItems", next)}
             keyPlaceholder="git.example.com"
             valuePlaceholder="git-token"

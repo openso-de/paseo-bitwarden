@@ -43,8 +43,8 @@ process.stdin.on("end", () => {
       path:
         "/git-credential?host=" +
         encodeURIComponent(match[1]) +
-        (process.env.PASEO_BITWARDEN_WORKSPACE
-          ? "&workspace=" + encodeURIComponent(process.env.PASEO_BITWARDEN_WORKSPACE)
+        (process.env.PASEO_BITWARDEN_PROJECT
+          ? "&project=" + encodeURIComponent(process.env.PASEO_BITWARDEN_PROJECT)
           : ""),
       headers: { authorization: "Bearer " + token },
     },
@@ -95,12 +95,12 @@ async function ensureToken(directory: string): Promise<string> {
 async function answer(
   name: "envItems" | "gitCredentialItems",
   host: string,
-  workspaceId: string | null,
+  projectId: string | null,
   settings: VaultSettings,
   res: import("node:http").ServerResponse,
 ): Promise<void> {
   const values = await readValues(settings);
-  const mapping = effectiveMappings(values, workspaceId)[name];
+  const mapping = effectiveMappings(values, projectId)[name];
   const item = mapping[host];
   if (!item) {
     res.writeHead(404, { "content-type": "text/plain" }).end("no_item");
@@ -151,7 +151,7 @@ export async function startGitHelper(settings: VaultSettings): Promise<GitHelper
         await answer(
           "gitCredentialItems",
           url.searchParams.get("host") ?? "",
-          url.searchParams.get("workspace"),
+          url.searchParams.get("project"),
           settings,
           res,
         );

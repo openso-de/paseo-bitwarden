@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.12.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.13.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -24,8 +24,10 @@ status indicator are built.
   are injected; a locked vault injects nothing and the agent starts without them.
 - Git: a table of host → item under **Git hosts**. Every agent then gets a `credential.helper` that
   asks the plugin for that host's credentials, so `git push` works without a token on disk.
-- **Mappings for** switches the two tables between the defaults (all workspaces) and one workspace.
-  A workspace entry adds to the defaults or replaces single names; the allowlist stays global.
+- **Mappings for** switches the two tables between the defaults (all projects) and one project.
+  A project entry adds to the defaults or replaces single names for agents in that project; the
+  allowlist stays global. The list shows repository projects only, so Paseo's ad-hoc chat project
+  is not offered.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
@@ -63,7 +65,7 @@ status indicator are built.
    email, and the collection ID. Leave the collection ID empty to use the personal vault.
 3. Add the item names the agent may receive to **Allowed items**, then use the tables under
    **Environment variables** and **Git hosts**. **Mappings for** selects whether you edit the
-   defaults or one workspace.
+   defaults or one project.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
@@ -111,9 +113,10 @@ helper without an entry in `.gitconfig` and without an image change. The helper 
 host and a bearer token from a `0600` file; the plugin answers with the mapped item's username and
 password. A locked vault answers `423`, and git reports the missing credential.
 
-A workspace entry is merged over the defaults: `envItems` and `gitCredentialItems` of that workspace
-win key by key. Every referenced item still has to be on the global allowlist, so a workspace mapping
-can narrow or repoint, never widen.
+A project entry is merged over the defaults: `envItems` and `gitCredentialItems` of that project win
+key by key. Every referenced item still has to be on the global allowlist, so a project mapping can
+narrow or repoint, never widen. Agents are matched to a project through their workspace, so a
+worktree inherits its repository's entry.
 
 When an agent opens, the plugin reads the mapped items in one `bw list items` call and adds them to
 the launch environment. That environment is not saved with the agent; it exists in the provider

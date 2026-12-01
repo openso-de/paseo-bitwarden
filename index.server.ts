@@ -1,3 +1,4 @@
+import type { PaseoApi } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { clearCredentials, readCredentials, writeCredentials } from "./server/credentials";
 import { startGitHelper } from "./server/helper";
@@ -15,6 +16,16 @@ import {
   unlockRpc,
   vaultStatusSubscription,
 } from "./shared/vault";
+
+/** Workspace -> project, for the per-project mappings. */
+async function projectOf(paseo: PaseoApi, workspaceId: string): Promise<string | null> {
+  try {
+    const { entries } = await paseo.workspaces.list();
+    return entries.find((workspace) => workspace.id === workspaceId)?.projectId ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(vaultSettings);
@@ -78,11 +89,16 @@ export default function contribute(server: PluginServerContext) {
     }
   }
 
-  server.addHook("agent.open.before", async ({ request }) => {
+  server.addHook("agent.open.before", async ({ request }, { paseo }) => {
     const next = { ...request, tools: [...request.tools, ...tools] };
     try {
       const values = await readValues(settings);
-      const mappings = effectiveMappings(values, request.workspaceId);
+      // Overrides are keyed by project, so a worktree workspace inherits its repository's entry.
+      const projectId =
+        Object.keys(values.projectOverrides).length > 0 && request.workspaceId
+          ? await projectOf(paseo, request.workspaceId)
+          : null;
+      const mappings = effectiveMappings(values, projectId);
       const gitMapped = Object.keys(mappings.gitCredentialItems).length > 0;
       const needsVault = Object.keys(mappings.envItems).length > 0 || gitMapped;
       if (needsVault && isLocked()) {
@@ -103,8 +119,8 @@ export default function contribute(server: PluginServerContext) {
           GIT_CONFIG_COUNT: "1",
           GIT_CONFIG_KEY_0: "credential.helper",
           GIT_CONFIG_VALUE_0: git.scriptPath,
-          // The helper asks for the mapping that applies to this agent's workspace.
-          ...(request.workspaceId ? { PASEO_BITWARDEN_WORKSPACE: request.workspaceId } : {}),
+          // The helper asks for the mapping that applies to this agent's project.
+          ...(projectId ? { PASEO_BITWARDEN_PROJECT: projectId } : {}),
         };
       }
       return { ...next, env };

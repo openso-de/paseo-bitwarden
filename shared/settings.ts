@@ -20,8 +20,8 @@ export const vaultSettings = defineSettings({
     envItems: z.record(z.string(), z.string()).default({}),
     /** Git host -> item name. The agent's git asks the plugin for these credentials. */
     gitCredentialItems: z.record(z.string(), z.string()).default({}),
-    /** Workspace id -> extra or replaced mappings for that workspace. */
-    workspaceOverrides: z
+    /** Project id -> extra or replaced mappings for agents in that project. */
+    projectOverrides: z
       .record(
         z.string(),
         z.object({
