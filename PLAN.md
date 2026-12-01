@@ -364,3 +364,15 @@ Testprotokoll (Test-Daemon, echte Vaultwarden-Instanz mit API-Key aus `/api/acco
 | falsches `BW_CLIENTSECRET`, richtiges Master-Passwort | `auth_failed` (beweist, dass der API-Key-Pfad läuft) |
 | richtiges Paar | `vault.unlock` liefert `expiresAt`, `vault.test` listet die Collection |
 
+### 17.12 Live-Status (0.8.0)
+
+`vault.status.changed` ist eine Plugin-Subscription (`defineSubscription`). Der Handler ist **nicht** async: ein aufgelöstes Promise schließt die Subscription nach dem ersten Push (Doku: „When it returns a promise, settling the promise closes the subscription"). Er pusht den Initialstatus und registriert einen Listener; `session`-Änderungen (Unlock, Lock, Ablauf, Wiederherstellung) rufen `emitStatus()`.
+
+Anzeige:
+
+- Sidebar-Zeile **Bitwarden** mit farbigem Punkt (grün offen, rot gesperrt, grau unbekannt).
+- Composer-Chip „Bitwarden unlocked/locked/not set up", Druck öffnet den Unlock-Screen. Schalter `showStatusChip` (Default an) blendet ihn aus; der Punkt bleibt.
+- Kein Polling: ein Abruf beim Start, danach Push.
+
+Test: Subscription über `observePluginRpc` geöffnet, Initialevent `{locked:true}`, nach `vault.lock` ein zweites Event, Subscription bleibt offen (vorher schloss sie sich, weil der Handler async war).
+

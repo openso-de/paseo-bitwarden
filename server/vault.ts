@@ -32,6 +32,8 @@ interface CipherRow {
 let session: Session | null = null;
 let expiryTimer: NodeJS.Timeout | undefined;
 let restoreTask: Promise<void> | undefined;
+type StatusListener = (status: { locked: boolean; expiresAt?: string; user?: string }) => void;
+const statusListeners = new Set<StatusListener>();
 let bwScript: string | undefined;
 /** `bw` keeps one data file and takes a lock; run one command at a time. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -127,12 +129,24 @@ export async function readValues(settings: VaultSettings): Promise<Values> {
   return state.values;
 }
 
+function emitStatus(): void {
+  const status = currentStatus();
+  for (const listener of [...statusListeners]) {
+    try {
+      listener(status);
+    } catch {
+      // A broken client listener must not break the session.
+    }
+  }
+}
+
 function clearSession(): void {
   session = null;
   if (expiryTimer) {
     clearTimeout(expiryTimer);
     expiryTimer = undefined;
   }
+  emitStatus();
 }
 
 function armExpiry(expiresAt?: number): void {
@@ -142,8 +156,7 @@ function armExpiry(expiresAt?: number): void {
   }
   if (expiresAt === undefined) return;
   expiryTimer = setTimeout(() => {
-    session = null;
-    expiryTimer = undefined;
+    clearSession();
     // A remembered key must not outlive the session it belongs to.
     void deletePersistedSession().catch(() => undefined);
   }, Math.max(0, expiresAt - Date.now()));
@@ -206,6 +219,7 @@ async function restoreSession(): Promise<void> {
   }
   session = saved;
   armExpiry(saved.expiresAt);
+  emitStatus();
 }
 
 /** Runs the restore at most once; every RPC and tool waits for it. */
@@ -280,6 +294,7 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
     const expiresAt = ttlMinutes === 0 ? undefined : Date.now() + ttlMinutes * 60_000;
     session = { key, expiresAt, user: email };
     armExpiry(expiresAt);
+    emitStatus();
     if (values.rememberSession) {
       await persistSession(session).catch((error: unknown) => {
         console.error("Could not save the Bitwarden session key", error);
@@ -360,6 +375,7 @@ export interface Vault {
   lock(): Promise<{ locked: true }>;
   status(): Promise<{ locked: boolean; expiresAt?: string; user?: string }>;
   test(): Promise<{ items: string[] }>;
+  onStatusChange(listener: StatusListener): () => void;
   dispose(): Promise<void>;
 }
 
@@ -388,9 +404,14 @@ export function createVault(settings: VaultSettings): Vault {
       await ensureRestored();
       return serial(() => listNames(settings));
     },
+    onStatusChange: (listener) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
     dispose: async () => {
       unsubscribe();
       clearSession();
+      statusListeners.clear();
       await removeIssuedFiles();
     },
   };

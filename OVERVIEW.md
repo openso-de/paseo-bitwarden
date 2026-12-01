@@ -6,7 +6,8 @@ after the configured lifetime, and never sees the secret in the tool result.
 
 ## How it works
 
-An **Unlock** surface opens from the plugin settings, a sidebar row, or the Command Center. The master
+An **Unlock** surface opens from the plugin settings, a sidebar row, or the Command Center. The
+sidebar row and an optional composer chip show whether the vault is open, updated live. The master
 password reaches the CLI through its environment, never through arguments, a settings file, or a log
 line. The session key returned by the unlock stays in daemon memory and is forgotten after the
 configured lifetime, 30 minutes by default; 0 keeps it until Paseo restarts. Vaultwarden has no

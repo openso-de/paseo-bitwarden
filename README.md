@@ -5,8 +5,9 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.7.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
-environment injection, a lock notification, a Git credential helper, and API-key login are built.
+**Status 0.8.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+environment injection, a lock notification, a Git credential helper, API-key login, and a live
+status indicator are built.
 
 ## What works now
 
@@ -28,7 +29,11 @@ environment injection, a lock notification, a Git credential helper, and API-key
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
 - A **Bitwarden** row in the sidebar footer, the screen it opens, and a Command Center entry reach
-  the unlock form without going through the settings page.
+  the unlock form without going through the settings page. The row carries a colored dot: green open,
+  red locked.
+- A small status chip above the composer says locked or unlocked and opens the unlock screen on a
+  press. **Status chip above the composer** turns it off; the sidebar dot stays.
+- The status is a plugin subscription, so it changes without a reload or a poll.
 - If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
   notification. Tapping it opens the unlock screen; start the agent again after unlocking. It
   fires at most once a minute and not for background or internal sessions.
@@ -104,6 +109,9 @@ only hint a human gets; unlocking afterwards does not retrofit a running session
 temporary file and `rename`, so a reader never sees a partial value and an existing symlink is
 replaced rather than followed. A timer deletes the file when its lifetime ends; locking deletes all
 remaining files.
+
+`vault.status.changed` is a plugin subscription: the plugin pushes the current status to every
+connected client on subscribe and after every change (unlock, lock, expiry, restored session).
 
 The audit log is `<PASEO_HOME>/plugin-data/paseo-bitwarden/audit.jsonl`, one JSON object per line:
 `{"time": "...", "agentId": "...", "item": "..."}`. If the audit write fails, the file is deleted

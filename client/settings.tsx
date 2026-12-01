@@ -189,6 +189,13 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={!draft}
           />
           <SettingsSwitch
+            label="Status chip above the composer"
+            hint="Shows locked or unlocked with a colored dot. The sidebar row always shows it."
+            value={draft?.showStatusChip ?? true}
+            onValueChange={(showStatusChip) => update({ showStatusChip })}
+            disabled={!draft}
+          />
+          <SettingsSwitch
             label="Remember the unlock"
             hint="Stores the session key on disk. Only use this on a machine that only runs Paseo, and only with a Vaultwarden user that holds nothing else."
             value={draft?.rememberSession ?? false}

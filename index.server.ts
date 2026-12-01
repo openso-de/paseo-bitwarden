@@ -3,7 +3,7 @@ import { startGitHelper } from "./server/helper";
 import { createSecretTools, envSecrets } from "./server/secrets";
 import { createVault, isLocked, readValues } from "./server/vault";
 import { vaultSettings } from "./shared/settings";
-import { lockRpc, statusRpc, testRpc, unlockRpc } from "./shared/vault";
+import { lockRpc, statusRpc, testRpc, unlockRpc, vaultStatusSubscription } from "./shared/vault";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(vaultSettings);
@@ -14,6 +14,17 @@ export default function contribute(server: PluginServerContext) {
   server.handle(lockRpc, () => vault.lock());
   server.handle(statusRpc, () => vault.status());
   server.handle(testRpc, () => vault.test());
+  // Not async: a settled promise would close the subscription after the first push.
+  server.handle(vaultStatusSubscription, (_input, { push, signal }) => {
+    void vault.status().then(
+      (status) => push(status),
+      () => undefined,
+    );
+    const unsubscribe = vault.onStatusChange((status) => {
+      void push(status);
+    });
+    signal.addEventListener("abort", unsubscribe, { once: true });
+  });
 
   // A port conflict or a missing token file must not stop the plugin.
   const helper = startGitHelper(settings).catch((error: unknown) => {

@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const unlockRpc = defineRpc({
@@ -31,3 +31,10 @@ export const testRpc = defineRpc({
 });
 
 export type VaultStatus = z.output<typeof statusRpc.output>;
+
+/** Pushes the current status on subscribe and after every change. */
+export const vaultStatusSubscription = defineSubscription({
+  name: "vault.status.changed",
+  input: z.object({}),
+  event: statusRpc.output,
+});
