@@ -197,6 +197,8 @@ Plugin-Abhängigkeiten sind erlaubt: Laufzeitbibliotheken gehören in `dependenc
 
 Schnitt 1 und 2 gebaut, typechecked und gegen eine echte Vaultwarden-Instanz getestet (Vaultwarden 1.37.5, `@bitwarden/cli` 2026.11.1, Paseo 0.18.1). Schnitt 3 ist offen.
 
+`requirements.paseo` steht auf `>=0.18.0`. Gegenprobe: `npm run typecheck` läuft mit `@getpaseo/plugin` 0.18.0 fehlerfrei; alles Genutzte (Settings, Settings-Screen, RPCs, `defineAgentTool`, `agent.open.before`) gibt es in 0.18.0.
+
 ### 17.2 Korrekturen am Plan (Doku und Realität schlagen den Plan)
 
 1. **HTTPS ist Pflicht.** `@bitwarden/cli` 2026.x lehnt jede `http://`-Server-URL ab (`Insecure URL not allowed`). `serverUrl` in §6 muss HTTPS sein. Das Plugin prüft das vor dem ersten `bw`-Aufruf und antwortet `https_required`.

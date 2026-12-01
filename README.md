@@ -22,7 +22,7 @@ follows in a later slice.
 
 ## Requirements
 
-- Paseo 0.18.1 or later on the daemon and the app.
+- Paseo 0.18.0 or later on the daemon and the app.
 - Node 22 on the daemon machine.
 - `npm install` in the plugin folder. This installs `@bitwarden/cli` as a runtime dependency; the
   plugin runs it from its own `node_modules`.

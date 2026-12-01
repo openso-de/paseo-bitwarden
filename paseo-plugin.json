@@ -4,6 +4,6 @@
   "version": "0.2.0",
   "description": "Unlocks a self-hosted Vaultwarden vault from Paseo so agents can ask for named secrets",
   "requirements": {
-    "paseo": ">=0.18.1"
+    "paseo": ">=0.18.0"
   }
 }
