@@ -14,5 +14,12 @@
       "--ignore-scripts"
     ]
   ],
-  "icon": "assets/icon.png"
+  "icon": "assets/icon.png",
+  "media": [
+    "assets/settings-1.png",
+    "assets/settings-2.png",
+    "assets/composer.png",
+    "assets/chip.png",
+    "assets/sidebar.png"
+  ]
 }
