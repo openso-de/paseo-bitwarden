@@ -17,7 +17,8 @@ unlocked; locking or the end of the lifetime deletes it.
 Three tools are attached to every Paseo agent on the daemon: `secret_get` writes an item's password
 to a file and returns its path, `secret_list` returns the allowlist, and `secret_lock` locks the
 vault and deletes the files. Item names can also be mapped to environment variables; every starting
-agent then receives them, which is how model API keys reach a provider without a file. A locked
+agent then receives them, which is how model API keys reach a provider without a file. A host-to-item
+mapping gives agents a Git credential helper for pushes, backed by a localhost endpoint. A locked
 vault injects nothing and the agent starts without those variables; the plugin then sends a
 notification that opens its unlock screen. Only item names on the allowlist are served; anything else is refused
 before the CLI runs. Every handed-out secret adds one line to an audit log with the time, the agent

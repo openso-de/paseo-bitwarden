@@ -26,7 +26,7 @@ interface CipherRow {
   name?: string;
   organizationId?: string | null;
   collectionIds?: string[];
-  login?: { password?: string };
+  login?: { username?: string; password?: string };
 }
 
 let session: Session | null = null;
@@ -225,6 +225,12 @@ function requireSession(): Session {
   return session;
 }
 
+/** True when no session is open, including an expired one. */
+export function isLocked(): boolean {
+  currentStatus();
+  return session === null;
+}
+
 /** Throws `locked` when no session is open. */
 export function assertUnlocked(): void {
   requireSession();
@@ -314,20 +320,29 @@ async function listNames(settings: VaultSettings): Promise<{ items: string[] }> 
   };
 }
 
+export interface Login {
+  username: string | null;
+  password: string | null;
+}
+
 /**
  * One `bw list items` for every requested name. A name the configured collection
- * does not contain is absent from the map; `null` means the item has no password.
+ * does not contain is absent from the map; a `null` field means the item has none.
  */
-export async function readPasswords(
+export async function readLogins(
   settings: VaultSettings,
   names: string[],
-): Promise<Map<string, string | null>> {
+): Promise<Map<string, Login>> {
   const wanted = new Set(names);
-  const found = new Map<string, string | null>();
+  const found = new Map<string, Login>();
   for (const row of await scopedRows(settings)) {
     if (typeof row.name !== "string" || !wanted.has(row.name) || found.has(row.name)) continue;
     const password = row.login?.password;
-    found.set(row.name, typeof password === "string" && password.length > 0 ? password : null);
+    const username = row.login?.username;
+    found.set(row.name, {
+      username: typeof username === "string" && username.length > 0 ? username : null,
+      password: typeof password === "string" && password.length > 0 ? password : null,
+    });
   }
   return found;
 }

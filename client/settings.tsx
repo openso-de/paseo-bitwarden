@@ -23,6 +23,17 @@ function parseEnvItems(text: string): Record<string, string> {
   return result;
 }
 
+/** `key=value` pairs into a record, for host mappings that need no name check. */
+function parsePairs(text: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const part of text.split(/[,\n]/u)) {
+    const [key, value] = part.split("=").map((piece) => piece.trim());
+    if (!key || !value) continue;
+    result[key] = value;
+  }
+  return result;
+}
+
 /** Trim empty fields, keep the file lifetime at one second or more, 0 means no session limit. */
 function clean(values: VaultSettingsValues): VaultSettingsValues {
   const ttl = Number.isFinite(values.unlockTtlMinutes) ? Math.round(values.unlockTtlMinutes) : 30;
@@ -53,6 +64,18 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     }),
     [theme],
   );
+
+  if (!draft) {
+    return (
+      <Text style={styles.muted}>
+        {settings.status === "invalid"
+          ? `Settings are invalid: ${settings.error}`
+          : settings.status === "error"
+            ? `Could not read settings: ${settings.error}`
+            : "Loading settings..."}
+      </Text>
+    );
+  }
 
   function update(patch: Partial<VaultSettingsValues>) {
     setDraft((current) => (current ? { ...current, ...patch } : current));
@@ -117,6 +140,16 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
               .map(([name, item]) => `${name}=${item}`)
               .join(", ")}
             onChangeText={(text) => update({ envItems: parseEnvItems(text) })}
+            disabled={!draft}
+          />
+          <SettingsInput
+            label="Git hosts"
+            hint="host=item, comma separated. Agents get a git credential helper for these hosts."
+            placeholder="git.example.com=git-token"
+            initialValue={Object.entries(draft?.gitCredentialItems ?? {})
+              .map(([host, item]) => `${host}=${item}`)
+              .join(", ")}
+            onChangeText={(text) => update({ gitCredentialItems: parsePairs(text) })}
             disabled={!draft}
           />
           <SettingsInput

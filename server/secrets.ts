@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
 import { ensureDataDir } from "./data";
 import { removeIssuedFile, writeSecretFile } from "./files";
-import { assertUnlocked, readPasswords, readValues, ready, type Vault } from "./vault";
+import { assertUnlocked, readLogins, readValues, ready, type Vault } from "./vault";
 
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
 type Values = z.output<typeof vaultSettings.schema>;
@@ -30,10 +30,10 @@ export async function envSecrets(
   const pairs = Object.entries(values.envItems).filter(([, item]) => values.allowedItems.includes(item));
   if (pairs.length === 0) return base;
   assertUnlocked();
-  const passwords = await readPasswords(settings, pairs.map(([, item]) => item));
+  const logins = await readLogins(settings, pairs.map(([, item]) => item));
   const injected: Record<string, string> = {};
   for (const [name, item] of pairs) {
-    const value = passwords.get(item);
+    const value = logins.get(item)?.password;
     if (value) injected[name] = value;
   }
   return { ...base, ...injected };
@@ -51,9 +51,9 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
       assertUnlocked();
       const values = await readValues(settings);
       if (!values.allowedItems.includes(name)) throw new Error("not_allowed");
-      const passwords = await readPasswords(settings, [name]);
-      if (!passwords.has(name)) throw new Error("not_found");
-      const value = passwords.get(name);
+      const logins = await readLogins(settings, [name]);
+      if (!logins.has(name)) throw new Error("not_found");
+      const value = logins.get(name)?.password;
       if (!value) throw new Error("no_value");
       const issued = await writeSecretFile(values.materializeDir, name, value, values.fileTtlSeconds);
       try {

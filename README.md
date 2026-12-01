@@ -4,9 +4,8 @@ A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named sec
 as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
 Bitwarden cloud works too, as long as the account has no two-step login or device verification.
 
-**Status 0.5.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
-environment injection, and a lock notification are built. The Git credential helper follows in a
-later slice.
+**Status 0.6.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+environment injection, a lock notification, and a Git credential helper are built.
 
 ## What works now
 
@@ -22,6 +21,8 @@ later slice.
 - Environment variables: map a name to an item (`DEEPSEEK_API_KEY=pi-deepseek`) and every agent
   starts with it. Only allowed items are injected; a locked vault injects nothing and the agent
   starts without them.
+- Git: map `host=item` under **Git hosts**. Every agent then gets a `credential.helper` that asks
+  the plugin for that host's credentials, so `git push` works without a token on disk.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
@@ -49,8 +50,8 @@ later slice.
 1. Install the plugin folder on the daemon and make sure plugins are enabled.
 2. Open the settings screen and fill in the server URL (`https://vault.example.com`), the user's
    email, and the collection ID. Leave the collection ID empty to use the personal vault.
-3. Add the item names the agent may receive to **Allowed items**, and optional `NAME=item` pairs to
-   **Environment variables**.
+3. Add the item names the agent may receive to **Allowed items**, the optional `NAME=item` pairs to
+   **Environment variables**, and `host=item` pairs to **Git hosts**.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
@@ -76,6 +77,13 @@ named `paseo-bitwarden` and runs the CLI from that folder.
 `bw list items` call and are filtered to the configured collection, so an allowlisted name from
 another collection is `not_found`.
 
+For Git, the plugin writes a small Node credential helper into its data directory and starts an HTTP
+endpoint on `127.0.0.1:8787` (override with `PASEO_BITWARDEN_HELPER_PORT`). Agents receive
+`GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=credential.helper` and the script path, so git uses the
+helper without an entry in `.gitconfig` and without an image change. The helper sends the request's
+host and a bearer token from a `0600` file; the plugin answers with the mapped item's username and
+password. A locked vault answers `423`, and git reports the missing credential.
+
 When an agent opens, the plugin reads the mapped items in one `bw list items` call and adds them to
 the launch environment. That environment is not saved with the agent; it exists in the provider
 process for as long as the agent runs. A locked vault injects nothing, so the notification is the
@@ -99,6 +107,11 @@ Someone who needs that isolation needs a different uid or a different container.
 An injected environment variable is readable by everything that agent runs, including shell commands,
 and by the model if the agent prints it. It is passed to the provider process only and never written
 to the agent's saved configuration.
+
+The Git helper listens on localhost only and requires the bearer token from
+`<PASEO_HOME>/plugin-data/paseo-bitwarden/helper-token`. Anything that can read that file can fetch
+the mapped Git credentials by host; the allowlist still applies. The helper is not installed into
+the image, so `git` outside a Paseo agent does not use it.
 
 A handed-out file is plaintext on disk until it expires. Anything running as the daemon user can
 read it during that window; the lifetime is the only limit. The audit log is a plain file, not

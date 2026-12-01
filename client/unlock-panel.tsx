@@ -14,8 +14,12 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Unlock, lock, status, and the collection test. Used by the settings screen and the popover. */
-export function UnlockPanel({ theme }: { theme: PluginTheme }) {
+/**
+ * Unlock, lock, status, and the collection test. `compact` is for the sidebar
+ * popover: only the password field, unlock, lock, and the status line, so the
+ * sheet does not scroll.
+ */
+export function UnlockPanel({ theme, compact = false }: { theme: PluginTheme; compact?: boolean }) {
   const unlock = useRpc(unlockRpc);
   const lock = useRpc(lockRpc);
   const getStatus = useRpc(statusRpc);
@@ -79,7 +83,7 @@ export function UnlockPanel({ theme }: { theme: PluginTheme }) {
         <SettingsInput
           ref={passwordRef}
           label="Master password"
-          hint="Only for this unlock. It is passed to the CLI through its environment and stored nowhere."
+          hint={compact ? undefined : "Only for this unlock. It is passed to the CLI through its environment and stored nowhere."}
           secureTextEntry
           onChangeText={setPassword}
         />
@@ -109,18 +113,20 @@ export function UnlockPanel({ theme }: { theme: PluginTheme }) {
           }
           disabled={busy || (status?.locked ?? true)}
         />
-        <SettingsAction
-          label="Test the collection"
-          actionLabel={busy ? "Working..." : "List items"}
-          hint="Lists item names only, never values."
-          onPress={() =>
-            act(async () => {
-              const result = await test({});
-              setItems(result.items);
-            })
-          }
-          disabled={busy || (status?.locked ?? true)}
-        />
+        {compact ? null : (
+          <SettingsAction
+            label="Test the collection"
+            actionLabel={busy ? "Working..." : "List items"}
+            hint="Lists item names only, never values."
+            onPress={() =>
+              act(async () => {
+                const result = await test({});
+                setItems(result.items);
+              })
+            }
+            disabled={busy || (status?.locked ?? true)}
+          />
+        )}
       </SettingsCard>
       <Text style={sessionStyle}>{sessionText}</Text>
       {actionError ? <Text style={styles.danger}>{actionError}</Text> : null}

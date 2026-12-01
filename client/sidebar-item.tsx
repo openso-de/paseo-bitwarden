@@ -3,7 +3,7 @@ import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { UnlockPanel } from "./unlock-panel";
 
 function UnlockPopover({ theme }: PluginPopoverProps) {
-  return <UnlockPanel theme={theme} />;
+  return <UnlockPanel theme={theme} compact />;
 }
 
 export function BitwardenSidebarItem({ openPopover }: PluginSidebarItemProps) {

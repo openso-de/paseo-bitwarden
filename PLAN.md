@@ -146,7 +146,7 @@ Wichtig: `bw` cacht das Vault lokal als Chiffrat (`~/.config/Bitwarden CLI/`). D
 ### Schnitt 3 — Komfort
 
 - ~~`rememberSession` mit Restart-Prüfung~~ — verworfen.
-- Git-Credential-Helper im Paseo-Image, der `secret_get`-artig über eine lokale RPC oder ein kleines CLI den Token holt. **Eigener Schnitt, eigenes Repo-Change in `docker-templates`.**
+- ~~Git-Credential-Helper im Paseo-Image~~ — in 0.6.0 ohne Image-Umbau gebaut: lokaler Endpoint im Plugin, Helper-Skript im Plugin-Datenverzeichnis, Auslieferung per `GIT_CONFIG_*` an den Agenten. Siehe §17.10.
 - Zweiter Backend-Pfad nur wenn nötig; der Name `paseo-bitwarden` bleibt.
 
 ## 12. Testplan
@@ -328,4 +328,25 @@ Testprotokoll (Test-Daemon, Vault gesperrt, `envItems` gesetzt):
 | Session für Metadaten-Generierung | keine zweite Notification (`deduplicated`) |
 | `envItems` leer | keine Notification |
 | Plugin-Log | nur `sent`-Zeilen, kein Stacktrace, keine Werte |
+
+### 17.10 Git-Credential-Helper (0.6.0)
+
+Der Plan sah einen Helper im Paseo-Image und ein Change in `docker-templates` vor. Das ist nicht nötig:
+
+- Das Plugin schreibt `git-credential-paseo` (Node, 0700) nach `<PASEO_HOME>/plugin-data/paseo-bitwarden/` und schreibt das Token (`0600`) daneben.
+- Es lauscht auf `127.0.0.1:8787` (`PASEO_BITWARDEN_HELPER_PORT` überschreibt). `GET /git-credential?host=…` verlangt `Authorization: Bearer <token>` und antwortet mit `{ username, password }` des gemappten Items. Fehler: 401 ohne Token, 403 wenn das Item nicht auf der Allowlist steht, 404 unbekannter Host oder Item ohne Passwort, 423 bei gesperrtem Vault.
+- Beim Agent-Start injiziert der Hook `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=credential.helper`, `GIT_CONFIG_VALUE_0=<Skriptpfad>` — aber nur, wenn `gitCredentialItems` belegt ist und der Vault offen ist. Kein Eingriff in `.gitconfig`, kein Image-Change.
+- Zuordnung: `gitCredentialItems` (Host → Item), ein Feld im Settings-Screen. Ist kein Host gemappt, bekommt der Agent keine Git-Konfiguration.
+
+Grenzen: nur innerhalb von Paseo-Agenten (kein globales `.gitconfig`), nur `http(s)`, und wer das Token lesen kann, kann gemappte Git-Credentials per Host abholen. Allowlist und Collection gelten weiter.
+
+Testprotokoll (Test-Daemon, echte Vaultwarden-Instanz):
+
+| Fall | Ergebnis |
+| --- | --- |
+| Endpoint mit Token, gemappter Host | 200 `{ "username": "git", "password": … }` |
+| ohne Token / unbekannter Host / Item nicht erlaubt | 401 / 404 / 403 |
+| `git credential fill` im Agenten | `username` + `password` aus dem Vault, `credential.helper` = Skriptpfad |
+| Vault gesperrt | Endpoint 423, `git credential fill` exit 128 ohne Credentials |
+| Hilfsdateien | Skript 0700, Token 0600 |
 
