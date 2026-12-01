@@ -2,10 +2,11 @@
 
 A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named secrets to Paseo agents
 as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
-Bitwarden cloud works too, as long as the account has no two-step login or device verification.
+Bitwarden cloud works too, as long as the account has no device verification and either no two-step
+login or API-key login turned on.
 
-**Status 0.6.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
-environment injection, a lock notification, and a Git credential helper are built.
+**Status 0.7.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+environment injection, a lock notification, a Git credential helper, and API-key login are built.
 
 ## What works now
 
@@ -44,6 +45,9 @@ environment injection, a lock notification, and a Git credential helper are buil
 - Daemon config `daemon.mcp.injectIntoAgents: true`, otherwise agents receive no Paseo tools at all.
 - Optional: a dedicated Vaultwarden user that only holds the secrets Paseo should see. That is what
   makes the remembered unlock tolerable; see the boundary below.
+- Optional, for two-step login: `BW_CLIENTID` and `BW_CLIENTSECRET` from the vault's
+  **Settings → Security → API Key** in the daemon environment, and the **Log in with an API key**
+  switch on.
 
 ## Setup
 
@@ -55,6 +59,13 @@ environment injection, a lock notification, and a Git credential helper are buil
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
+**Log in with an API key** runs `bw login --apikey` with `BW_CLIENTID` and `BW_CLIENTSECRET` from
+the daemon environment instead of `bw login <email> --passwordenv`. That skips the password login and
+any two-step prompt, because the API key acts as the second factor. It does **not** remove the master
+password: the vault is end-to-end encrypted, so `bw unlock` still needs it. An account without a
+master password, such as an SSO-only login, cannot be unlocked by the CLI at all, with or without an
+API key. Without both variables the unlock fails with `api_key_missing`.
+
 **Remember the unlock** stores the session key as `0600` under
 `<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json`, so a daemon or plugin restart comes back
 unlocked. Turning the switch off, locking, and the end of the session lifetime all delete the file.
@@ -62,9 +73,10 @@ Only use it on a machine that only runs Paseo, and with a Vaultwarden user that 
 
 ## How it works
 
-Each call starts one process: `node node_modules/@bitwarden/cli/build/bw.js <command>`. Login and
-unlock receive the password through `--passwordenv BW_PASSWORD`, which reads it from the child's
-environment; it is never an argument and never written to disk. Later calls pass the session key
+Each call starts one process: `node node_modules/@bitwarden/cli/build/bw.js <command>`. The unlock
+receives the password through `--passwordenv BW_PASSWORD`, which reads it from the child's
+environment; it is never an argument and never written to disk. The login does the same unless
+API-key login is on. Later calls pass the session key
 through `BW_SESSION`. The plugin sets the server URL only when it differs from the CLI's stored
 value, because the CLI refuses a server change while an account is logged in.
 
@@ -121,9 +133,9 @@ that anything running as the daemon user can read, and it opens the whole vault 
 
 ## Error codes
 
-`not_configured`, `https_required`, `auth_failed`, `unreachable`, `rate_limited`, `settings_invalid`,
-`bw_not_installed`, `bw_failed`, `locked`, `not_allowed`, `not_found`, `no_value`, `audit_failed`,
-`unlock_failed`.
+`not_configured`, `https_required`, `auth_failed`, `api_key_missing`, `unreachable`, `rate_limited`,
+`settings_invalid`, `bw_not_installed`, `bw_failed`, `locked`, `not_allowed`, `not_found`, `no_value`,
+`audit_failed`, `unlock_failed`.
 
 ## Development
 

@@ -110,6 +110,13 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             onChangeText={(email) => update({ email })}
             disabled={!draft}
           />
+          <SettingsSwitch
+            label="Log in with an API key"
+            hint="Uses BW_CLIENTID and BW_CLIENTSECRET from the daemon environment and skips two-step login. The master password is still needed to unlock."
+            value={draft?.useApiKeyLogin ?? false}
+            onValueChange={(useApiKeyLogin) => update({ useApiKeyLogin })}
+            disabled={!draft}
+          />
           <SettingsInput
             label="Collection ID"
             hint="Only items of this collection are listed. Leave empty for the personal vault."

@@ -79,7 +79,7 @@ async function findBw(): Promise<string> {
 /** Map a `bw` failure onto a stable code. The raw text never contains a secret. */
 function describe(error: unknown): string {
   const clean = (error instanceof Error ? error.message : String(error)).replace(/\s+/gu, " ").trim();
-  if (/username or password is incorrect|invalid master password|cryptography error|decryption operation failed/iu.test(clean)) {
+  if (/username or password is incorrect|invalid master password|cryptography error|decryption operation failed|incorrect client_secret|incorrect client_id|invalid_client/iu.test(clean)) {
     return "auth_failed";
   }
   if (/insecure url/iu.test(clean)) return "https_required";
@@ -242,6 +242,9 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
   const email = values.email.trim();
   if (!serverUrl || !email) throw new Error("not_configured");
   if (!serverUrl.startsWith("https://")) throw new Error("https_required");
+  if (values.useApiKeyLogin && (!process.env.BW_CLIENTID || !process.env.BW_CLIENTSECRET)) {
+    throw new Error("api_key_missing");
+  }
 
   try {
     const before = await readStatus();
@@ -254,9 +257,14 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
       await runBw(["config", "server", serverUrl], {}, 30_000);
     }
     if (!authenticated || trimSlash(before.serverUrl ?? "") !== trimSlash(serverUrl)) {
+      // The API key reads BW_CLIENTID and BW_CLIENTSECRET from the child env and
+      // skips the password login and any two-step prompt. Unlocking still needs
+      // the master password, because the vault is end-to-end encrypted.
       await runBw(
-        ["login", email, "--passwordenv", "BW_PASSWORD", "--raw"],
-        { BW_PASSWORD: masterPassword },
+        values.useApiKeyLogin
+          ? ["login", "--apikey", "--raw"]
+          : ["login", email, "--passwordenv", "BW_PASSWORD", "--raw"],
+        values.useApiKeyLogin ? {} : { BW_PASSWORD: masterPassword },
         120_000,
       );
     }

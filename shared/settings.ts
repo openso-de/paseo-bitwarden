@@ -12,6 +12,8 @@ export const vaultSettings = defineSettings({
   schema: z.object({
     serverUrl: z.string().default(""),
     email: z.string().default(""),
+    /** Log in with BW_CLIENTID/BW_CLIENTSECRET from the daemon environment. Unlock still needs the password. */
+    useApiKeyLogin: z.boolean().default(false),
     collectionId: z.string().default(""),
     allowedItems: z.array(z.string()).default([]),
     /** Environment variable name -> item name. Set when an agent opens, only for allowed items. */

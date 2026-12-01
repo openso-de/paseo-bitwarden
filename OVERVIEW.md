@@ -30,7 +30,9 @@ The daemon machine needs Node 22 and the plugin folder needs `npm install`, whic
 Bitwarden CLI. Enter the Vaultwarden or Bitwarden base URL, the user's email, the collection ID, and the allowed
 item names in the plugin settings, then unlock with the master password. The server URL must use
 HTTPS: the Bitwarden CLI refuses plain HTTP. A private CA has to be trusted by the daemon process
-through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon sets
+through `NODE_EXTRA_CA_CERTS`. With two-step login enabled, put the vault's API key into
+`BW_CLIENTID` and `BW_CLIENTSECRET` on the daemon and turn on API-key login; the master password is
+still required to unlock. Agents receive Paseo tools only when the daemon sets
 `daemon.mcp.injectIntoAgents` to true.
 
 ## Settings and data

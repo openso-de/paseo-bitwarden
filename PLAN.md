@@ -350,3 +350,17 @@ Testprotokoll (Test-Daemon, echte Vaultwarden-Instanz):
 | Vault gesperrt | Endpoint 423, `git credential fill` exit 128 ohne Credentials |
 | Hilfsdateien | Skript 0700, Token 0600 |
 
+### 17.11 API-Key-Login (0.7.0)
+
+Optionaler Schalter `useApiKeyLogin`. Ist er an, macht das Plugin `bw login --apikey --raw` statt `bw login <email> --passwordenv`. Die Zugangsdaten kommen aus `BW_CLIENTID` und `BW_CLIENTSECRET` in der Umgebung des Daemons (also aus einem Docker-Secret, nicht aus den Settings: das Settings-Dokument bleibt secretfrei). Fehlen beide, antwortet `unlock` mit `api_key_missing`.
+
+Wichtig, was der API-Key **nicht** löst: `bw unlock` braucht weiterhin das Master-Passwort, weil das Vault Ende-zu-Ende verschlüsselt ist. Ein Konto ganz ohne Master-Passwort (SSO-only) kann die CLI nicht entsperren — weder mit noch ohne API-Key. Der Nutzen ist der übersprungene Zwei-Schritt-Login.
+
+Testprotokoll (Test-Daemon, echte Vaultwarden-Instanz mit API-Key aus `/api/accounts/api-key`):
+
+| Fall | Ergebnis |
+| --- | --- |
+| `useApiKeyLogin` an, keine `BW_CLIENT*`-Variablen | `api_key_missing` |
+| falsches `BW_CLIENTSECRET`, richtiges Master-Passwort | `auth_failed` (beweist, dass der API-Key-Pfad läuft) |
+| richtiges Paar | `vault.unlock` liefert `expiresAt`, `vault.test` listet die Collection |
+
