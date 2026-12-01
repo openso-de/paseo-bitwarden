@@ -2,7 +2,7 @@
   "name": "paseo-bitwarden",
   "private": true,
   "version": "0.15.0",
-  "description": "Unlocks a self-hosted Vaultwarden vault for Paseo",
+  "description": "Unlocks a Vaultwarden or Bitwarden vault from Paseo for named secrets and injected environment variables",
   "license": "MIT",
   "keywords": [
     "paseo-plugin",
@@ -21,7 +21,9 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "LICENSE",
+    "assets/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -21,15 +21,15 @@ vault and deletes the files. Item names can also be mapped to environment variab
 agent then receives them, which is how model API keys reach a provider without a file. A host-to-item
 mapping gives agents a Git credential helper for pushes, backed by a localhost endpoint. A locked
 vault injects nothing and the agent starts without those variables; the plugin then sends a
-notification that opens its unlock screen. Only item names on the allowlist are served; anything else is refused
+notification that opens its unlock screen. Only item names you mapped are served; anything else is refused
 before the CLI runs. Every handed-out secret adds one line to an audit log with the time, the agent
 ID, and the item name.
 
 ## Setup
 
-The daemon machine needs Node 22 and the plugin folder needs `npm install`, which brings the
-Bitwarden CLI. Enter the Vaultwarden or Bitwarden base URL, the user's email, the collection ID, and the allowed
-item names in the plugin settings, then unlock with the master password. The server URL must use
+The daemon machine needs Node 22, and the Bitwarden CLI ships as a production dependency of the
+plugin. Enter the Vaultwarden or Bitwarden base URL, the user's email, the collection ID, and the
+item mappings in the plugin settings, then unlock with the master password. The server URL must use
 HTTPS: the Bitwarden CLI refuses plain HTTP. A private CA has to be trusted by the daemon process
 through `NODE_EXTRA_CA_CERTS`. With two-step login enabled, put the vault's API key into
 `BW_CLIENTID` and `BW_CLIENTSECRET` on the daemon and turn on API-key login; the master password is
@@ -38,9 +38,9 @@ still required to unlock. Agents receive Paseo tools only when the daemon sets
 
 ## Settings and data
 
-The settings document holds the server URL, email, collection ID, the item allowlist, the unlock
-lifetime, the remember switch, the file lifetime, the output directory, and the environment
-variable mapping. It holds no secret. The plugin writes only
+The settings document holds the server URL, email, collection ID, the environment and Git
+mappings, the per-project overrides, the unlock lifetime, the remember switch, the file lifetime,
+and the display options. It holds no secret. The plugin writes only
 locally: the handed-out secret files, the audit log under the daemon home, and the Bitwarden CLI's
 own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden or Bitwarden server.
 

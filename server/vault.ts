@@ -68,7 +68,8 @@ async function findBw(): Promise<string> {
         const pkg = JSON.parse(await readFile(path.join(entry.path, "package.json"), "utf8")) as {
           name?: string;
         };
-        if (pkg.name !== PLUGIN_PACKAGE) continue;
+        // npm installs may carry a scope, so match the bare name or @scope/name.
+        if (pkg.name !== PLUGIN_PACKAGE && !pkg.name?.endsWith(`/${PLUGIN_PACKAGE}`)) continue;
         bwScript = candidate;
         return candidate;
       }

@@ -5,5 +5,13 @@
   "description": "Unlocks a Vaultwarden or Bitwarden vault from Paseo for named secrets and injected environment variables",
   "requirements": {
     "paseo": ">=0.18.0"
-  }
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts"
+    ]
+  ]
 }
