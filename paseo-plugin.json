@@ -14,7 +14,7 @@
       "--ignore-scripts"
     ]
   ],
-  "icon": "assets/icon.png",
+  "icon": "assets/plugin-icon.png",
   "media": [
     "assets/settings-1.png",
     "assets/settings-2.png",
