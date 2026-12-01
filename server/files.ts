@@ -9,12 +9,8 @@ interface Issued {
 
 const issued = new Map<string, Issued>();
 
-function expandHome(directory: string): string {
-  const trimmed = directory.trim();
-  if (trimmed === "~") return os.homedir();
-  if (trimmed.startsWith("~/")) return path.join(os.homedir(), trimmed.slice(2));
-  return path.resolve(trimmed);
-}
+/** Fixed location: a configurable path would only invite secrets into odd places. */
+const FILES_DIR = path.join(os.homedir(), ".cache", "paseo-bitwarden");
 
 /** A name may contain slashes and dots; never let it become a path segment. */
 function safeName(name: string): string {
@@ -47,12 +43,11 @@ export async function removeIssuedFiles(): Promise<void> {
  * sees a partial value and an existing symlink is replaced, not followed.
  */
 export async function writeSecretFile(
-  directory: string,
   name: string,
   value: string,
   ttlSeconds: number,
 ): Promise<{ path: string; expiresAt: string }> {
-  const target = expandHome(directory);
+  const target = FILES_DIR;
   await mkdir(target, { recursive: true, mode: 0o700 });
   // mkdir does not tighten a directory that already exists.
   try {

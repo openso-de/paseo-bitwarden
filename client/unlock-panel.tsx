@@ -1,4 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginPopoverProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
@@ -141,4 +142,9 @@ export function UnlockPanel({ theme, compact = false }: { theme: PluginTheme; co
         : null}
     </View>
   );
+}
+
+/** Compact body for a sidebar row or a composer pill. */
+export function UnlockPopover({ theme }: PluginPopoverProps) {
+  return <UnlockPanel theme={theme} compact />;
 }

@@ -1,11 +1,7 @@
-import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { VaultStatusDot } from "./status";
-import { UnlockPanel } from "./unlock-panel";
-
-function UnlockPopover({ theme }: PluginPopoverProps) {
-  return <UnlockPanel theme={theme} compact />;
-}
+import { UnlockPopover } from "./unlock-panel";
 
 export function BitwardenSidebarItem({ openPopover, theme }: PluginSidebarItemProps) {
   return (

@@ -55,7 +55,7 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
       if (!logins.has(name)) throw new Error("not_found");
       const value = logins.get(name)?.password;
       if (!value) throw new Error("no_value");
-      const issued = await writeSecretFile(values.materializeDir, name, value, values.fileTtlSeconds);
+      const issued = await writeSecretFile(name, value, values.fileTtlSeconds);
       try {
         await audit(agent.id, name);
       } catch {

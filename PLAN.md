@@ -76,7 +76,6 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys, `0` = bis zum Neustart |
 | `rememberSession` | boolean | `false` | Session-Key als 0600-Datei im Daemon-Home ablegen |
 | `fileTtlSeconds` | number | `300` | Lebensdauer der ausgegebenen Datei |
-| `materializeDir` | string | `~/.cache/paseo-bitwarden` | Zielverzeichnis der Dateien |
 
 ## 7. RPC-Verträge
 
@@ -371,8 +370,14 @@ Testprotokoll (Test-Daemon, echte Vaultwarden-Instanz mit API-Key aus `/api/acco
 Anzeige:
 
 - Sidebar-Zeile **Bitwarden** mit farbigem Punkt (grün offen, rot gesperrt, grau unbekannt).
-- Composer-Chip „Bitwarden unlocked/locked/not set up", Druck öffnet den Unlock-Screen. Schalter `showStatusChip` (Default an) blendet ihn aus; der Punkt bleibt.
+- Composer-Pill über dem Eingabefeld (neben dem DeepSeek-Chip): „locked"/„unlocked", Druck öffnet das Unlock-Panel als Sheet. Der Punkt in der Sidebar bleibt.
 - Kein Polling: ein Abruf beim Start, danach Push.
 
 Test: Subscription über `observePluginRpc` geöffnet, Initialevent `{locked:true}`, nach `vault.lock` ein zweites Event, Subscription bleibt offen (vorher schloss sie sich, weil der Handler async war).
+
+### 17.13 Korrekturen nach dem ersten UI-Blick (0.9.0)
+
+- **`materializeDir` entfernt.** Der Pfad ist fest `~/.cache/paseo-bitwarden`; ein konfigurierbarer Ablageort für Klartextdateien war eine Einladung, ihn irgendwohin zu legen. Zod strippt das alte Feld aus gespeicherten Dokumenten.
+- **Status-Chip war am falschen Platz.** `addComposerItem` rendert in der Steuerzeile unter dem Eingabefeld („Bitwarden not set up" neben dem Modell-Picker). Ersetzt durch eine **Composer-Pill** (`addComposerPill`) über dem Eingabefeld, wo auch der DeepSeek-Chip sitzt: farbiger Punkt plus „locked"/„unlocked", Druck öffnet das kompakte Unlock-Panel als Sheet. Die Pill folgt allen Agenten über `paseo.agents.list({ subscribe })` und aktualisiert Titel, Label und Icon bei jedem Status-Event; Hintergrund-Agenten bekommen keine.
+- Der Schalter `showStatusChip` entfällt damit; die Pill ist immer da.
 

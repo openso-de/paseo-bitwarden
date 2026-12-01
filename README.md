@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.8.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.9.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -31,8 +31,8 @@ status indicator are built.
 - A **Bitwarden** row in the sidebar footer, the screen it opens, and a Command Center entry reach
   the unlock form without going through the settings page. The row carries a colored dot: green open,
   red locked.
-- A small status chip above the composer says locked or unlocked and opens the unlock screen on a
-  press. **Status chip above the composer** turns it off; the sidebar dot stays.
+- A pill above the composer, next to the other plugin chips, shows locked (red) or unlocked (green)
+  and opens the unlock sheet on a press.
 - The status is a plugin subscription, so it changes without a reload or a poll.
 - If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
   notification. Tapping it opens the unlock screen; start the agent again after unlocking. It
@@ -105,7 +105,7 @@ When an agent opens, the plugin reads the mapped items in one `bw list items` ca
 the launch environment. That environment is not saved with the agent; it exists in the provider
 process for as long as the agent runs. A locked vault injects nothing, so the notification is the
 only hint a human gets; unlocking afterwards does not retrofit a running session. Files are written to
-`materializeDir` (default `~/.cache/paseo-bitwarden`), directory `0700`, file `0600`, through a
+`~/.cache/paseo-bitwarden` (fixed, not configurable), directory `0700`, file `0600`, through a
 temporary file and `rename`, so a reader never sees a partial value and an existing symlink is
 replaced rather than followed. A timer deletes the file when its lifetime ends; locking deletes all
 remaining files.

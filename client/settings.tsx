@@ -45,7 +45,6 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
     allowedItems: values.allowedItems.map((name) => name.trim()).filter(Boolean),
     unlockTtlMinutes: Math.max(0, ttl),
     fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 300)),
-    materializeDir: values.materializeDir.trim() || "~/.cache/paseo-bitwarden",
   };
 }
 
@@ -166,12 +165,6 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             onChangeText={(text) => update({ fileTtlSeconds: Number(text) || 0 })}
             disabled={!draft}
           />
-          <SettingsInput
-            label="Directory for files"
-            initialValue={draft?.materializeDir}
-            onChangeText={(materializeDir) => update({ materializeDir })}
-            disabled={!draft}
-          />
         </SettingsCard>
       </SettingsSection>
 
@@ -186,13 +179,6 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             placeholder="30"
             initialValue={String(draft?.unlockTtlMinutes ?? "")}
             onChangeText={(text) => update({ unlockTtlMinutes: Number(text) })}
-            disabled={!draft}
-          />
-          <SettingsSwitch
-            label="Status chip above the composer"
-            hint="Shows locked or unlocked with a colored dot. The sidebar row always shows it."
-            value={draft?.showStatusChip ?? true}
-            onValueChange={(showStatusChip) => update({ showStatusChip })}
             disabled={!draft}
           />
           <SettingsSwitch
