@@ -1,7 +1,7 @@
 import type { PluginHostProps } from "@getpaseo/plugin/client";
 import { useComposer, useSettings } from "@getpaseo/plugin/client";
 import { Modal } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { vaultSettings } from "../shared/settings";
 import { useVaultStatus } from "./status";
@@ -23,11 +23,29 @@ export function VaultChip({ theme }: PluginHostProps) {
 
   const custom = settings.status === "ready" ? settings.values.pillLabel.trim() : "";
   const label = custom || (status?.locked === false ? "vault unlocked" : "vault locked");
-  const color = !status
+  const tone = !status
     ? theme.colors.foregroundMuted
     : status.locked
       ? theme.colors.statusDanger
       : theme.colors.statusSuccess;
+  // Same shape as the other composer chips: outlined, colored dot, colored label.
+  const styles = useMemo(
+    () => ({
+      chip: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: tone,
+      },
+      dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: tone },
+      text: { color: tone, fontSize: 12, fontWeight: "600" as const },
+    }),
+    [tone],
+  );
 
   return (
     <>
@@ -35,10 +53,10 @@ export function VaultChip({ theme }: PluginHostProps) {
         accessibilityRole="button"
         accessibilityLabel={`${label}. Open Bitwarden.`}
         onPress={() => setOpen(true)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 }}
+        style={styles.chip}
       >
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{label}</Text>
+        <View style={styles.dot} />
+        <Text style={styles.text}>{label}</Text>
       </Pressable>
       <Modal title="Bitwarden" open={open} onOpenChange={setOpen}>
         <Modal.Content>
