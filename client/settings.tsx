@@ -22,7 +22,7 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
     collectionId: values.collectionId.trim(),
     allowedItems: values.allowedItems.map((name) => name.trim()).filter(Boolean),
     unlockTtlMinutes: Math.max(0, ttl),
-    fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 120)),
+    fileTtlSeconds: Math.max(1, Math.round(values.fileTtlSeconds || 300)),
     materializeDir: values.materializeDir.trim() || "~/.cache/paseo-bitwarden",
   };
 }

@@ -74,7 +74,7 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben darf |
 | `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys, `0` = bis zum Neustart |
 | `rememberSession` | boolean | `false` | Session-Key als 0600-Datei im Daemon-Home ablegen |
-| `fileTtlSeconds` | number | `120` | Lebensdauer der ausgegebenen Datei |
+| `fileTtlSeconds` | number | `300` | Lebensdauer der ausgegebenen Datei |
 | `materializeDir` | string | `~/.cache/paseo-bitwarden` | Zielverzeichnis der Dateien |
 
 ## 7. RPC-Verträge
@@ -266,7 +266,7 @@ Auf Wunsch des Operators nach Schnitt 2:
 1. **`rememberSession` wieder eingebaut.** Schalter im Settings-Screen, Default aus. Der Key liegt als `0600`-Datei unter `<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json`. Beim Plugin-Start wird er mit `bw unlock --check` geprüft und nur dann übernommen. Ausschalten, `vault.lock` und der Ablauf der Lebensdauer löschen die Datei.
 2. **`unlockTtlMinutes` 0 = unbegrenzt.** Kein Timer, `expiresAt` fehlt in `vault.unlock`/`vault.status`; die Session hält bis zum Neustart (oder bis zum Wiederherstellen aus der Datei). Default bleibt 30, das Feld zeigt den Default als Platzhalter.
 3. **Unlock-Oberfläche.** Der Unlock-Block ist aus dem Settings-Screen in `client/unlock-panel.tsx` gewandert und erscheint zusätzlich in einem Popover über die Sidebar-Zeile **Bitwarden** (`addSidebarFooterItem` + `openPopover`). Ein Command-Center-Eintrag „Bitwarden: unlock vault" öffnet den Settings-Screen. Ein automatisches Popup beim Tool-Aufruf gibt es nicht: Paseo hat keinen Kanal vom Tool zum Menschen; der Agent liest `locked` und fragt im Chat.
-4. **„File lifetime"** ist die Zeit, in der der Wert als Klartextdatei auf der Platte liegt. Danach löscht der Timer die Datei; Sperren löscht sie sofort.
+4. **„File lifetime"** ist die Zeit, in der der Wert als Klartextdatei auf der Platte liegt. Danach löscht der Timer die Datei; Sperren löscht sie sofort. Default 300 s (fünf Minuten): lang genug für Agent-Züge und einen Push, kurz genug für eine überschaubare Klartext-Spur.
 
 Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz):
 
@@ -280,4 +280,10 @@ Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz):
 | `vault.lock` | Datei weg, Status `locked` |
 | `secret_get` nach Reload | funktioniert ohne erneute Passworteingabe, Datei `0600` |
 | Plugin-Datenverzeichnis | kein Item-Wert, kein Master-Passwort |
+
+### 17.7 Namensgebung und nächster Schritt
+
+Der Name bleibt **Bitwarden Secrets**, die ID `paseo-bitwarden`. Der Client und die API sind Bitwardens, Vaultwarden ist ein Server dafür. Beschreibung, README und OVERVIEW nennen beide, weil beides geht; Vaultwarden ist das getestete Ziel. Bitwarden-Cloud funktioniert nur ohne Zwei-Faktor und ohne Device-Verification (der Aufruf kennt kein `--method`/`--code`).
+
+Geplanter nächster Schritt für Modell-API-Keys: ein Mapping Item-Name → Umgebungsvariable, injiziert über `agent.open.before` (`request.env`). Dann muss ein Pi-Agent den Key nicht aus einer Datei lesen, sondern startet mit `DEEPSEEK_API_KEY` im Prozess. Voraussetzung: der Vault ist beim Agent-Start entsperrt; sonst startet der Agent ohne den Key und die Tools melden `locked`. Allowlist gilt unverändert. Noch nicht gebaut.
 

@@ -1,7 +1,8 @@
 # paseo-bitwarden
 
-A Paseo plugin that unlocks a self-hosted Vaultwarden vault and hands named secrets to Paseo agents
-as short-lived files.
+A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named secrets to Paseo agents
+as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
+Bitwarden cloud works too, as long as the account has no two-step login or device verification.
 
 **Status 0.3.0.** Unlock, agent tools, file output, audit, a remembered unlock, and an unlock surface
 are built. The Git credential helper follows in a later slice.
@@ -18,7 +19,7 @@ are built. The Git credential helper follows in a later slice.
 - Item names not on `allowedItems` are refused before the CLI runs.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
-  file after `fileTtlSeconds` (default 120).
+  file after `fileTtlSeconds` (default 300, five minutes).
 - A **Bitwarden** row in the sidebar footer and a Command Center entry open the unlock surface
   without going through the settings page.
 
@@ -28,7 +29,7 @@ are built. The Git credential helper follows in a later slice.
 - Node 22 on the daemon machine.
 - `npm install` in the plugin folder. This installs `@bitwarden/cli` as a runtime dependency; the
   plugin runs it from its own `node_modules`.
-- Vaultwarden over HTTPS. The Bitwarden CLI rejects plain `http://` server URLs.
+- Vaultwarden or Bitwarden over HTTPS. The Bitwarden CLI rejects plain `http://` server URLs.
 - With a private CA: the CLI runs as a child of the daemon, so the daemon needs
   `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` in its environment. Public certificates need nothing.
 - Daemon config `daemon.mcp.injectIntoAgents: true`, otherwise agents receive no Paseo tools at all.

@@ -18,7 +18,7 @@ export const vaultSettings = defineSettings({
     unlockTtlMinutes: z.number().int().min(0).default(30),
     /** Store the session key under the daemon home so a restart keeps the vault open. */
     rememberSession: z.boolean().default(false),
-    fileTtlSeconds: z.number().int().min(1).default(120),
+    fileTtlSeconds: z.number().int().min(1).default(300),
     materializeDir: z.string().default("~/.cache/paseo-bitwarden"),
   }),
 });

@@ -1,8 +1,8 @@
 {
   "id": "paseo-bitwarden",
   "name": "Bitwarden Secrets",
-  "version": "0.3.0",
-  "description": "Unlocks a self-hosted Vaultwarden vault from Paseo so agents can ask for named secrets",
+  "version": "0.3.1",
+  "description": "Unlocks a Vaultwarden or Bitwarden vault from Paseo so agents can ask for named secrets",
   "requirements": {
     "paseo": ">=0.18.0"
   }

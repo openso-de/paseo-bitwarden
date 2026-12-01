@@ -1,6 +1,6 @@
 # Bitwarden Secrets
 
-Unlocks a self-hosted Vaultwarden vault from Paseo and gives an agent a named secret as a short-lived
+Unlocks a Vaultwarden or Bitwarden vault from Paseo and gives an agent a named secret as a short-lived
 file path instead of the value. The agent asks for an item name, gets a `0600` file that disappears
 after the configured lifetime, and never sees the secret in the tool result.
 
@@ -23,7 +23,7 @@ ID, and the item name.
 ## Setup
 
 The daemon machine needs Node 22 and the plugin folder needs `npm install`, which brings the
-Bitwarden CLI. Enter the Vaultwarden base URL, the user's email, the collection ID, and the allowed
+Bitwarden CLI. Enter the Vaultwarden or Bitwarden base URL, the user's email, the collection ID, and the allowed
 item names in the plugin settings, then unlock with the master password. The server URL must use
 HTTPS: the Bitwarden CLI refuses plain HTTP. A private CA has to be trusted by the daemon process
 through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon sets
@@ -34,7 +34,7 @@ through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon s
 The settings document holds the server URL, email, collection ID, the item allowlist, the unlock
 lifetime, the remember switch, the file lifetime, and the output directory. It holds no secret. The plugin writes only
 locally: the handed-out secret files, the audit log under the daemon home, and the Bitwarden CLI's
-own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden server.
+own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden or Bitwarden server.
 
 ## Limits
 
