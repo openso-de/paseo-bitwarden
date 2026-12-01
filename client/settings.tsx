@@ -12,6 +12,17 @@ import { Text } from "react-native";
 import { type VaultSettingsValues, vaultSettings } from "../shared/settings";
 import { UnlockPanel } from "./unlock-panel";
 
+/** `NAME=item, OTHER=item` into a record; names must look like env variables. */
+function parseEnvItems(text: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const part of text.split(/[,\n]/u)) {
+    const [name, item] = part.split("=").map((piece) => piece.trim());
+    if (!name || !item || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)) continue;
+    result[name] = item;
+  }
+  return result;
+}
+
 /** Trim empty fields, keep the file lifetime at one second or more, 0 means no session limit. */
 function clean(values: VaultSettingsValues): VaultSettingsValues {
   const ttl = Number.isFinite(values.unlockTtlMinutes) ? Math.round(values.unlockTtlMinutes) : 30;
@@ -90,12 +101,22 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsInput
             label="Allowed items"
-            hint="Comma separated item names that may be handed out."
+            hint="Comma separated item names that may be handed out or injected as environment variables."
             placeholder="git-token, test-key"
             initialValue={draft?.allowedItems.join(", ")}
             onChangeText={(text) =>
               update({ allowedItems: text.split(",").map((name) => name.trim()).filter(Boolean) })
             }
+            disabled={!draft}
+          />
+          <SettingsInput
+            label="Environment variables"
+            hint="NAME=item, comma separated. Set when an agent starts; only allowed items count."
+            placeholder="DEEPSEEK_API_KEY=pi-deepseek"
+            initialValue={Object.entries(draft?.envItems ?? {})
+              .map(([name, item]) => `${name}=${item}`)
+              .join(", ")}
+            onChangeText={(text) => update({ envItems: parseEnvItems(text) })}
             disabled={!draft}
           />
           <SettingsInput

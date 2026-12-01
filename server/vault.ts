@@ -26,6 +26,7 @@ interface CipherRow {
   name?: string;
   organizationId?: string | null;
   collectionIds?: string[];
+  login?: { password?: string };
 }
 
 let session: Session | null = null;
@@ -224,9 +225,9 @@ function requireSession(): Session {
   return session;
 }
 
-/** The session key, or `locked`. Only server code calls `bw` with it. */
-export function sessionKey(): string {
-  return requireSession().key;
+/** Throws `locked` when no session is open. */
+export function assertUnlocked(): void {
+  requireSession();
 }
 
 async function unlock(settings: VaultSettings, masterPassword: string): Promise<{ expiresAt?: string }> {
@@ -286,7 +287,8 @@ async function lock(): Promise<{ locked: true }> {
   return { locked: true };
 }
 
-async function listNames(settings: VaultSettings): Promise<{ items: string[] }> {
+/** Items of the configured collection, or of the personal vault when none is set. */
+async function scopedRows(settings: VaultSettings): Promise<CipherRow[]> {
   const active = requireSession();
   const values = await readValues(settings);
   const collectionId = values.collectionId.trim();
@@ -300,12 +302,34 @@ async function listNames(settings: VaultSettings): Promise<{ items: string[] }> 
   }
   if (!Array.isArray(rows)) throw new Error("bw_failed");
 
-  const scoped = collectionId
+  return collectionId
     ? rows.filter((row) => row.collectionIds?.includes(collectionId))
     : rows.filter((row) => !row.organizationId);
+}
+
+async function listNames(settings: VaultSettings): Promise<{ items: string[] }> {
+  const rows = await scopedRows(settings);
   return {
-    items: scoped.flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
+    items: rows.flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
   };
+}
+
+/**
+ * One `bw list items` for every requested name. A name the configured collection
+ * does not contain is absent from the map; `null` means the item has no password.
+ */
+export async function readPasswords(
+  settings: VaultSettings,
+  names: string[],
+): Promise<Map<string, string | null>> {
+  const wanted = new Set(names);
+  const found = new Map<string, string | null>();
+  for (const row of await scopedRows(settings)) {
+    if (typeof row.name !== "string" || !wanted.has(row.name) || found.has(row.name)) continue;
+    const password = row.login?.password;
+    found.set(row.name, typeof password === "string" && password.length > 0 ? password : null);
+  }
+  return found;
 }
 
 export interface Vault {

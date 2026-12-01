@@ -4,8 +4,8 @@ A Paseo plugin that unlocks a Vaultwarden or Bitwarden vault and hands named sec
 as short-lived files. Vaultwarden is the self-hosted server this was built and tested against; the
 Bitwarden cloud works too, as long as the account has no two-step login or device verification.
 
-**Status 0.3.0.** Unlock, agent tools, file output, audit, a remembered unlock, and an unlock surface
-are built. The Git credential helper follows in a later slice.
+**Status 0.4.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface, and
+environment injection are built. The Git credential helper follows in a later slice.
 
 ## What works now
 
@@ -14,9 +14,13 @@ are built. The Git credential helper follows in a later slice.
 - `vault.status` reports `{ locked, expiresAt?, user? }`.
 - `vault.test` lists the item names of the configured collection. Names only, never values.
 - `secret_get(name)` writes the item's `login.password` to a fresh `0600` file and returns
-  `{ path, expiresAt }`. The value never appears in the tool result.
+  `{ path, expiresAt }`. The value never appears in the tool result. Only items of the configured
+  collection are served, matching `vault.test`.
 - `secret_list()` returns the allowlist. `secret_lock()` locks the vault and deletes the files.
 - Item names not on `allowedItems` are refused before the CLI runs.
+- Environment variables: map a name to an item (`DEEPSEEK_API_KEY=pi-deepseek`) and every agent
+  starts with it. Only allowed items are injected; a locked vault injects nothing and the agent
+  starts without them.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
@@ -41,7 +45,8 @@ are built. The Git credential helper follows in a later slice.
 1. Install the plugin folder on the daemon and make sure plugins are enabled.
 2. Open the settings screen and fill in the server URL (`https://vault.example.com`), the user's
    email, and the collection ID. Leave the collection ID empty to use the personal vault.
-3. Add the item names the agent may receive to **Allowed items**.
+3. Add the item names the agent may receive to **Allowed items**, and optional `NAME=item` pairs to
+   **Environment variables**.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
@@ -63,7 +68,13 @@ finds the CLI through `PASEO_HOME/config.json`: it takes the install path whose 
 named `paseo-bitwarden` and runs the CLI from that folder.
 
 `secret_get` reads the `login.password` field of a login item. Items without one fail with
-`no_value`; the fallback to custom fields is deliberately not built. Files are written to
+`no_value`; the fallback to custom fields is deliberately not built. Lookups go through one
+`bw list items` call and are filtered to the configured collection, so an allowlisted name from
+another collection is `not_found`.
+
+When an agent opens, the plugin reads the mapped items in one `bw list items` call and adds them to
+the launch environment. That environment is not saved with the agent; it exists in the provider
+process for as long as the agent runs. Files are written to
 `materializeDir` (default `~/.cache/paseo-bitwarden`), directory `0700`, file `0600`, through a
 temporary file and `rename`, so a reader never sees a partial value and an existing symlink is
 replaced rather than followed. A timer deletes the file when its lifetime ends; locking deletes all
@@ -79,6 +90,10 @@ After an unlock, the session key can read everything the Vaultwarden user is all
 process in the container that obtains that key can use it. The collection and the item allowlist
 narrow what this plugin hands out; they do not protect the vault from the agent process itself.
 Someone who needs that isolation needs a different uid or a different container.
+
+An injected environment variable is readable by everything that agent runs, including shell commands,
+and by the model if the agent prints it. It is passed to the provider process only and never written
+to the agent's saved configuration.
 
 A handed-out file is plaintext on disk until it expires. Anything running as the daemon user can
 read it during that window; the lifetime is the only limit. The audit log is a plain file, not

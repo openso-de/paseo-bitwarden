@@ -71,7 +71,8 @@ Mit `defineSettings` + `server.registerSettings` persistiert. Keine Secrets in d
 | `serverUrl` | string | – | Vaultwarden-Basis-URL, z. B. `https://vault.example.com` |
 | `email` | string | – | Vaultwarden-User |
 | `collectionId` | string | – | Die eine Collection, aus der gelesen werden darf |
-| `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben darf |
+| `allowedItems` | string[] | `[]` | Item-Namen, die `secret_get` herausgeben oder als Env injiziert werden dürfen |
+| `envItems` | Record<string,string> | `{}` | Umgebungsvariable → Item-Name, beim Agent-Start gesetzt |
 | `unlockTtlMinutes` | number | `30` | Lebensdauer des Session-Keys, `0` = bis zum Neustart |
 | `rememberSession` | boolean | `false` | Session-Key als 0600-Datei im Daemon-Home ablegen |
 | `fileTtlSeconds` | number | `300` | Lebensdauer der ausgegebenen Datei |
@@ -286,4 +287,27 @@ Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz):
 Der Name bleibt **Bitwarden Secrets**, die ID `paseo-bitwarden`. Der Client und die API sind Bitwardens, Vaultwarden ist ein Server dafür. Beschreibung, README und OVERVIEW nennen beide, weil beides geht; Vaultwarden ist das getestete Ziel. Bitwarden-Cloud funktioniert nur ohne Zwei-Faktor und ohne Device-Verification (der Aufruf kennt kein `--method`/`--code`).
 
 Geplanter nächster Schritt für Modell-API-Keys: ein Mapping Item-Name → Umgebungsvariable, injiziert über `agent.open.before` (`request.env`). Dann muss ein Pi-Agent den Key nicht aus einer Datei lesen, sondern startet mit `DEEPSEEK_API_KEY` im Prozess. Voraussetzung: der Vault ist beim Agent-Start entsperrt; sonst startet der Agent ohne den Key und die Tools melden `locked`. Allowlist gilt unverändert. Noch nicht gebaut.
+
+### 17.8 Umgebungsvariablen für Agenten (0.4.0)
+
+Operator-Entscheidung: Modell-API-Keys sollen aus dem Vault kommen, ohne dass der Agent erst eine Datei lesen und exportieren muss. Deshalb liest das Plugin beim Agent-Start (`agent.open.before`) die Einträge aus `envItems`, holt sie in **einem** `bw list items`-Aufruf und legt sie in `request.env`. Das ist launch-only: Paseo speichert diese Umgebung nicht in der Agent-Konfiguration.
+
+Regeln:
+
+- Nur Items aus `allowedItems` werden injiziert; ein Mapping auf einen nicht erlaubten Namen wird still übersprungen.
+- Nur Items der konfigurierten Collection; ein Name aus einer anderen Collection fehlt in der Map.
+- Ist der Vault gesperrt, wird nichts injiziert, der Agent startet trotzdem, und die Tools melden `locked`. Kein Stacktrace im Log für diesen Normalfall.
+- Werte werden nie geloggt, nie in den Tool-Ergebnissen geführt und nicht in der Agent-Konfiguration gespeichert.
+
+Nebenwirkung: `secret_get` liest jetzt ebenfalls über `bw list items` und filtert auf die Collection. Ein Item aus einer anderen Collection ist damit `not_found`, auch wenn sein Name auf der Allowlist steht. Das entspricht §3 (die Collection ist die harte Grenze).
+
+Testprotokoll (echter Test-Daemon, echte Vaultwarden-Instanz, drei Items: zwei in der Collection, eins im persönlichen Vault):
+
+| Fall | Ergebnis |
+| --- | --- |
+| `envItems: { DEMO_TOKEN: "git-token" }`, Vault entsperrt | Agent sieht `DEMO_TOKEN` (Shell-Check `SET`), Wert nirgends im Transkript |
+| Mapping auf einen Namen außerhalb der Allowlist | Variable fehlt (`MISSING`) |
+| Vault gesperrt, neuer Agent | Agent startet, `DEMO_TOKEN` fehlt (`MISSING`), `secret_get` → `locked`, kein Stacktrace im Plugin-Log |
+| `secret_get("personal-key")` (persönlicher Vault, Name auf der Allowlist) | `not_found` |
+| Suche nach dem Wert im Test-Daemon-Home, Daemon-Log und Transkript | keine Treffer |
 

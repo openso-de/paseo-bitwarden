@@ -14,6 +14,8 @@ export const vaultSettings = defineSettings({
     email: z.string().default(""),
     collectionId: z.string().default(""),
     allowedItems: z.array(z.string()).default([]),
+    /** Environment variable name -> item name. Set when an agent opens, only for allowed items. */
+    envItems: z.record(z.string(), z.string()).default({}),
     /** 0 keeps the session until the plugin process stops or the vault is locked. */
     unlockTtlMinutes: z.number().int().min(0).default(30),
     /** Store the session key under the daemon home so a restart keeps the vault open. */

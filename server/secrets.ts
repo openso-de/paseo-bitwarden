@@ -5,13 +5,10 @@ import { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
 import { ensureDataDir } from "./data";
 import { removeIssuedFile, writeSecretFile } from "./files";
-import { readValues, ready, runBw, sessionKey, type Vault } from "./vault";
+import { assertUnlocked, readPasswords, readValues, ready, type Vault } from "./vault";
 
 type VaultSettings = PluginSettings<typeof vaultSettings.schema>;
-
-interface Cipher {
-  login?: { password?: string };
-}
+type Values = z.output<typeof vaultSettings.schema>;
 
 async function audit(agentId: string, item: string): Promise<void> {
   const file = path.join(await ensureDataDir(), "audit.jsonl");
@@ -20,17 +17,26 @@ async function audit(agentId: string, item: string): Promise<void> {
   });
 }
 
-async function readPassword(key: string, name: string): Promise<string> {
-  const { stdout } = await runBw(["get", "item", name, "--raw"], { BW_SESSION: key }, 60_000);
-  let item: Cipher;
-  try {
-    item = JSON.parse(stdout) as Cipher;
-  } catch {
-    throw new Error("bw_failed");
+/**
+ * Environment variables for a starting agent. Only items on the allowlist are
+ * read, and only from the configured collection. A locked vault yields none:
+ * the agent starts without the variables and the tools report `locked`.
+ */
+export async function envSecrets(
+  settings: VaultSettings,
+  values: Values,
+  base: Record<string, string>,
+): Promise<Record<string, string>> {
+  const pairs = Object.entries(values.envItems).filter(([, item]) => values.allowedItems.includes(item));
+  if (pairs.length === 0) return base;
+  assertUnlocked();
+  const passwords = await readPasswords(settings, pairs.map(([, item]) => item));
+  const injected: Record<string, string> = {};
+  for (const [name, item] of pairs) {
+    const value = passwords.get(item);
+    if (value) injected[name] = value;
   }
-  const password = item?.login?.password;
-  if (typeof password !== "string" || password.length === 0) throw new Error("no_value");
-  return password;
+  return { ...base, ...injected };
 }
 
 export function createSecretTools(settings: VaultSettings, vault: Vault) {
@@ -42,10 +48,13 @@ export function createSecretTools(settings: VaultSettings, vault: Vault) {
     input: z.object({ name: z.string().min(1).describe("Item name from the plugin allowlist") }),
     async execute({ name }, { agent }) {
       await ready();
-      const key = sessionKey();
+      assertUnlocked();
       const values = await readValues(settings);
       if (!values.allowedItems.includes(name)) throw new Error("not_allowed");
-      const value = await readPassword(key, name);
+      const passwords = await readPasswords(settings, [name]);
+      if (!passwords.has(name)) throw new Error("not_found");
+      const value = passwords.get(name);
+      if (!value) throw new Error("no_value");
       const issued = await writeSecretFile(values.materializeDir, name, value, values.fileTtlSeconds);
       try {
         await audit(agent.id, name);

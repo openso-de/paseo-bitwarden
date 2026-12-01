@@ -16,7 +16,9 @@ unlocked; locking or the end of the lifetime deletes it.
 
 Three tools are attached to every Paseo agent on the daemon: `secret_get` writes an item's password
 to a file and returns its path, `secret_list` returns the allowlist, and `secret_lock` locks the
-vault and deletes the files. Only item names on the allowlist are served; anything else is refused
+vault and deletes the files. Item names can also be mapped to environment variables; every starting
+agent then receives them, which is how model API keys reach a provider without a file. A locked
+vault injects nothing and the agent starts without those variables. Only item names on the allowlist are served; anything else is refused
 before the CLI runs. Every handed-out secret adds one line to an audit log with the time, the agent
 ID, and the item name.
 
@@ -32,7 +34,8 @@ through `NODE_EXTRA_CA_CERTS`. Agents receive Paseo tools only when the daemon s
 ## Settings and data
 
 The settings document holds the server URL, email, collection ID, the item allowlist, the unlock
-lifetime, the remember switch, the file lifetime, and the output directory. It holds no secret. The plugin writes only
+lifetime, the remember switch, the file lifetime, the output directory, and the environment
+variable mapping. It holds no secret. The plugin writes only
 locally: the handed-out secret files, the audit log under the daemon home, and the Bitwarden CLI's
 own encrypted vault cache. It sends nothing anywhere except to the configured Vaultwarden or Bitwarden server.
 
