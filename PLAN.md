@@ -391,3 +391,21 @@ Drei Felder, damit die Anzeige nicht aufgezwungen ist:
 
 Die Pill liest diese Werte über `settingsRpc(vault.id).read` beim Start, bei jedem Status-Event und alle 20 s; die Sidebar-Zeile nutzt `useSettings` und reagiert sofort.
 
+### 17.15 API-Key ohne Docker (0.11.0)
+
+Das Plugin soll ohne den Docker-Stack funktionieren, also darf die einzige Credential-Quelle nicht die Container-Umgebung sein. Neu:
+
+- `vault.credentials.status` → `{ configured }`, `vault.credentials.set { clientId, clientSecret }`, `vault.credentials.clear`. Der Wert wird nie zurückgegeben.
+- Ablage: `<PASEO_HOME>/plugin-data/paseo-bitwarden/credentials.json`, `0600`. Quelle der Wahrheit bleibt die Umgebung: Sind `BW_CLIENTID`/`BW_CLIENTSECRET` gesetzt, gewinnen sie; sonst die Datei. Ist beides leer, `api_key_missing` — und zwar erst beim Login, nicht schon beim Unlock, wenn bereits eingeloggt.
+- Der Settings-Screen zeigt zwei maskierte Felder und „Save API key"/„Remove", sobald der API-Key-Schalter an ist. Der Wert landet nie im Settings-Dokument.
+
+Testprotokoll (Test-Daemon, kein Vaultwarden nötig):
+
+| Fall | Ergebnis |
+| --- | --- |
+| Status ohne Datei | `{configured:false}` |
+| `vault.unlock` ohne Credentials | `api_key_missing` |
+| `vault.credentials.set` | Datei `0600` mit `clientId`/`clientSecret` |
+| `vault.unlock` mit Datei, Server tot | `unreachable` (Credentials wurden gefunden, Login lief) |
+| `vault.credentials.clear` | Datei weg, `configured:false`, danach wieder `api_key_missing` |
+

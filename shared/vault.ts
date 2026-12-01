@@ -30,6 +30,24 @@ export const testRpc = defineRpc({
   output: z.object({ items: z.array(z.string()) }),
 });
 
+export const credentialStatusRpc = defineRpc({
+  name: "vault.credentials.status",
+  input: z.object({}),
+  output: z.object({ configured: z.boolean() }),
+});
+
+export const setCredentialsRpc = defineRpc({
+  name: "vault.credentials.set",
+  input: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
+  output: z.object({ configured: z.boolean() }),
+});
+
+export const clearCredentialsRpc = defineRpc({
+  name: "vault.credentials.clear",
+  input: z.object({}),
+  output: z.object({ configured: z.boolean() }),
+});
+
 export type VaultStatus = z.output<typeof statusRpc.output>;
 
 /** Pushes the current status on subscribe and after every change. */

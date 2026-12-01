@@ -1,15 +1,17 @@
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { useSettings } from "@getpaseo/plugin/client";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
   SettingsInput,
   SettingsSection,
   SettingsSwitch,
+  type SettingsInputHandle,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "react-native";
 import { type VaultSettingsValues, vaultSettings } from "../shared/settings";
+import { clearCredentialsRpc, credentialStatusRpc, setCredentialsRpc } from "../shared/vault";
 import { UnlockPanel } from "./unlock-panel";
 
 /** `NAME=item, OTHER=item` into a record; names must look like env variables. */
@@ -50,8 +52,33 @@ function clean(values: VaultSettingsValues): VaultSettingsValues {
 
 export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
   const settings = useSettings(vaultSettings);
+  const credentialStatus = useRpc(credentialStatusRpc);
+  const setCredentials = useRpc(setCredentialsRpc);
+  const clearCredentials = useRpc(clearCredentialsRpc);
   const [draft, setDraft] = useState<VaultSettingsValues | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [credentialsStored, setCredentialsStored] = useState<boolean | null>(null);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialError, setCredentialError] = useState<string | null>(null);
+  const clientIdRef = useRef<SettingsInputHandle | null>(null);
+  const clientSecretRef = useRef<SettingsInputHandle | null>(null);
+
+  useEffect(() => {
+    void credentialStatus({}).then(
+      (result) => setCredentialsStored(result.configured),
+      () => setCredentialsStored(null),
+    );
+  }, [credentialStatus]);
+
+  function runCredentialTask(task: () => Promise<void>) {
+    setCredentialBusy(true);
+    setCredentialError(null);
+    void task()
+      .catch((error: unknown) => setCredentialError(error instanceof Error ? error.message : String(error)))
+      .finally(() => setCredentialBusy(false));
+  }
 
   useEffect(() => {
     if (settings.status === "ready") setDraft((current) => current ?? settings.values);
@@ -111,11 +138,62 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="Log in with an API key"
-            hint="Uses BW_CLIENTID and BW_CLIENTSECRET from the daemon environment and skips two-step login. The master password is still needed to unlock."
+            hint="Skips two-step login with a stored API key or BW_CLIENTID/BW_CLIENTSECRET from the environment. The master password is still needed to unlock."
             value={draft?.useApiKeyLogin ?? false}
             onValueChange={(useApiKeyLogin) => update({ useApiKeyLogin })}
             disabled={!draft}
           />
+          {draft?.useApiKeyLogin ? (
+            <>
+              <SettingsInput
+                ref={clientIdRef}
+                label="API client ID"
+                hint="Vaultwarden: Settings → Security → API Key. Stored as a 0600 file, never in this document."
+                placeholder="user.00000000-0000-0000-0000-000000000000"
+                onChangeText={setClientId}
+              />
+              <SettingsInput
+                ref={clientSecretRef}
+                label="API client secret"
+                secureTextEntry
+                onChangeText={setClientSecret}
+              />
+              <SettingsAction
+                label={credentialsStored ? "API key stored" : "No API key stored"}
+                actionLabel={credentialBusy ? "Saving..." : "Save API key"}
+                hint={
+                  credentialError ??
+                  (credentialsStored
+                    ? "Replace it by entering a new pair."
+                    : "The environment wins when BW_CLIENTID and BW_CLIENTSECRET are set.")
+                }
+                onPress={() =>
+                  runCredentialTask(async () => {
+                    await setCredentials({ clientId, clientSecret });
+                    setClientId("");
+                    setClientSecret("");
+                    clientIdRef.current?.replaceText("");
+                    clientSecretRef.current?.replaceText("");
+                    setCredentialsStored(true);
+                  })
+                }
+                disabled={credentialBusy || clientId.length === 0 || clientSecret.length === 0}
+              />
+              {credentialsStored ? (
+                <SettingsAction
+                  label="Remove the stored key"
+                  actionLabel="Remove"
+                  onPress={() =>
+                    runCredentialTask(async () => {
+                      await clearCredentials({});
+                      setCredentialsStored(false);
+                    })
+                  }
+                  disabled={credentialBusy}
+                />
+              ) : null}
+            </>
+          ) : null}
           <SettingsInput
             label="Collection ID"
             hint="Only items of this collection are listed. Leave empty for the personal vault."

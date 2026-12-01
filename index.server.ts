@@ -1,9 +1,19 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { clearCredentials, readCredentials, writeCredentials } from "./server/credentials";
 import { startGitHelper } from "./server/helper";
 import { createSecretTools, envSecrets } from "./server/secrets";
 import { createVault, isLocked, readValues } from "./server/vault";
 import { vaultSettings } from "./shared/settings";
-import { lockRpc, statusRpc, testRpc, unlockRpc, vaultStatusSubscription } from "./shared/vault";
+import {
+  clearCredentialsRpc,
+  credentialStatusRpc,
+  lockRpc,
+  setCredentialsRpc,
+  statusRpc,
+  testRpc,
+  unlockRpc,
+  vaultStatusSubscription,
+} from "./shared/vault";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(vaultSettings);
@@ -14,6 +24,15 @@ export default function contribute(server: PluginServerContext) {
   server.handle(lockRpc, () => vault.lock());
   server.handle(statusRpc, () => vault.status());
   server.handle(testRpc, () => vault.test());
+  server.handle(credentialStatusRpc, async () => ({ configured: (await readCredentials()) !== null }));
+  server.handle(setCredentialsRpc, async ({ clientId, clientSecret }) => {
+    await writeCredentials({ clientId, clientSecret });
+    return { configured: true };
+  });
+  server.handle(clearCredentialsRpc, async () => {
+    await clearCredentials();
+    return { configured: false };
+  });
   // Not async: a settled promise would close the subscription after the first push.
   server.handle(vaultStatusSubscription, (_input, { push, signal }) => {
     void vault.status().then(

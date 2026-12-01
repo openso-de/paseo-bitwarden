@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.10.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.11.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -51,9 +51,9 @@ status indicator are built.
 - Daemon config `daemon.mcp.injectIntoAgents: true`, otherwise agents receive no Paseo tools at all.
 - Optional: a dedicated Vaultwarden user that only holds the secrets Paseo should see. That is what
   makes the remembered unlock tolerable; see the boundary below.
-- Optional, for two-step login: `BW_CLIENTID` and `BW_CLIENTSECRET` from the vault's
-  **Settings → Security → API Key** in the daemon environment, and the **Log in with an API key**
-  switch on.
+- Optional, for two-step login: the **Log in with an API key** switch on, plus the API key stored
+  from the settings screen (or `BW_CLIENTID`/`BW_CLIENTSECRET` in the daemon environment, which
+  wins).
 
 ## Setup
 
@@ -65,9 +65,12 @@ status indicator are built.
 4. Enter the master password and press **Unlock**, then **List items** to check the collection.
    The same surface opens from the sidebar row **Bitwarden** or from the Command Center.
 
-**Log in with an API key** runs `bw login --apikey` with `BW_CLIENTID` and `BW_CLIENTSECRET` from
-the daemon environment instead of `bw login <email> --passwordenv`. That skips the password login and
-any two-step prompt, because the API key acts as the second factor. It does **not** remove the master
+**Log in with an API key** runs `bw login --apikey` instead of `bw login <email> --passwordenv`. That
+skips the password login and any two-step prompt, because the API key acts as the second factor. The
+pair comes from `BW_CLIENTID` and `BW_CLIENTSECRET` when the daemon environment has them, otherwise
+from the key you store from this screen: `client_id` and `client_secret` from Vaultwarden's
+**Settings → Security → API Key**, written as a `0600` file at
+`<PASEO_HOME>/plugin-data/paseo-bitwarden/credentials.json`. Remove it with the same screen. It does **not** remove the master
 password: the vault is end-to-end encrypted, so `bw unlock` still needs it. An account without a
 master password, such as an SSO-only login, cannot be unlocked by the CLI at all, with or without an
 API key. Without both variables the unlock fails with `api_key_missing`.
@@ -121,6 +124,20 @@ connected client on subscribe and after every change (unlock, lock, expiry, rest
 The audit log is `<PASEO_HOME>/plugin-data/paseo-bitwarden/audit.jsonl`, one JSON object per line:
 `{"time": "...", "agentId": "...", "item": "..."}`. If the audit write fails, the file is deleted
 again and the tool call fails.
+
+## Where things are stored
+
+Paseo stores the settings document itself; the plugin only reads it. Everything else lives in the
+daemon home.
+
+| What | Path |
+| --- | --- |
+| Settings (no secrets) | `<PASEO_HOME>/plugin-settings/paseo-bitwarden/vault.json` |
+| Audit log | `<PASEO_HOME>/plugin-data/paseo-bitwarden/audit.jsonl` |
+| Remembered session (optional) | `<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json` |
+| API key (optional) | `<PASEO_HOME>/plugin-data/paseo-bitwarden/credentials.json` |
+| Git helper script and token | `<PASEO_HOME>/plugin-data/paseo-bitwarden/git-credential-paseo`, `helper-token` |
+| Handed-out secret files | `~/.cache/paseo-bitwarden/` |
 
 ## Security boundary
 

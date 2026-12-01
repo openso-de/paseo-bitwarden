@@ -4,6 +4,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 import type { vaultSettings } from "../shared/settings";
+import { readCredentials } from "./credentials";
 import { dataDir, ensureDataDir } from "./data";
 import { removeIssuedFiles } from "./files";
 
@@ -256,9 +257,7 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
   const email = values.email.trim();
   if (!serverUrl || !email) throw new Error("not_configured");
   if (!serverUrl.startsWith("https://")) throw new Error("https_required");
-  if (values.useApiKeyLogin && (!process.env.BW_CLIENTID || !process.env.BW_CLIENTSECRET)) {
-    throw new Error("api_key_missing");
-  }
+
 
   try {
     const before = await readStatus();
@@ -271,16 +270,23 @@ async function unlock(settings: VaultSettings, masterPassword: string): Promise<
       await runBw(["config", "server", serverUrl], {}, 30_000);
     }
     if (!authenticated || trimSlash(before.serverUrl ?? "") !== trimSlash(serverUrl)) {
-      // The API key reads BW_CLIENTID and BW_CLIENTSECRET from the child env and
-      // skips the password login and any two-step prompt. Unlocking still needs
-      // the master password, because the vault is end-to-end encrypted.
-      await runBw(
-        values.useApiKeyLogin
-          ? ["login", "--apikey", "--raw"]
-          : ["login", email, "--passwordenv", "BW_PASSWORD", "--raw"],
-        values.useApiKeyLogin ? {} : { BW_PASSWORD: masterPassword },
-        120_000,
-      );
+      if (values.useApiKeyLogin) {
+        // The API key skips the password login and any two-step prompt. Unlocking
+        // still needs the master password, because the vault is end-to-end encrypted.
+        const credentials = await readCredentials();
+        if (!credentials) throw new Error("api_key_missing");
+        await runBw(
+          ["login", "--apikey", "--raw"],
+          { BW_CLIENTID: credentials.clientId, BW_CLIENTSECRET: credentials.clientSecret },
+          120_000,
+        );
+      } else {
+        await runBw(
+          ["login", email, "--passwordenv", "BW_PASSWORD", "--raw"],
+          { BW_PASSWORD: masterPassword },
+          120_000,
+        );
+      }
     }
     const { stdout } = await runBw(
       ["unlock", "--passwordenv", "BW_PASSWORD", "--raw"],
