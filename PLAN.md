@@ -432,3 +432,9 @@ Test: `effectiveMappings` als reine Funktion (Defaults unverändert, Workspace e
 - Die Warnzeile „nicht auf der Allowlist" entfällt, weil der Fall nicht mehr eintreten kann.
 - Migration: Ein gespeichertes `allowedItems` wird von zod verworfen. Wer vorher nur die Liste gepflegt und nichts gemappt hatte, muss die Items jetzt in einer Mapping-Tabelle eintragen; sonst antwortet `secret_get` mit `not_allowed`.
 
+### 17.18 Draft-Chip, Icon, Registry-Vorbereitung (0.16.0)
+
+- **Draft- und New-Workspace-Composer hatten keine Anzeige**: `addComposerPill` braucht eine Agent-ID, ein Entwurf hat keine. Dafür gibt es jetzt `client/vault-chip.tsx` als `addComposerItem`: im Agent-Composer rendert er nichts (dort steht die Pill), im Entwurf zeigt er Punkt + Label und öffnet das Unlock-Panel in einem `Modal`.
+- **Icon**: eigenes, generiertes PNG (`assets/icon.png`, 512×512, Schloss auf dunklem Feld). Nicht das Bitwarden- oder Vaultwarden-Logo — Markenrechte, und ein fremdes Logo im Listing suggeriert Zugehörigkeit.
+- **Registry**: `icon` im Manifest, `LICENSE` (MIT), `assets/` und `LICENSE` in `files`, `build: npm ci --omit=dev --ignore-scripts` für Git-Installationen, CLI-Suche akzeptiert gescopte Paketnamen. Screenshots müssen noch als Dateien ins Repo.
+

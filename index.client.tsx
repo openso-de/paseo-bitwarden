@@ -2,6 +2,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { BitwardenSidebarItem } from "./client/sidebar-item";
 import { VaultSettingsScreen } from "./client/settings";
 import { contributeVaultPill } from "./client/vault-pill";
+import { VaultChip } from "./client/vault-chip";
 import { UnlockScreen } from "./client/unlock-screen";
 
 export default function contribute(client: PluginClientContext) {
@@ -17,6 +18,7 @@ export default function contribute(client: PluginClientContext) {
     title: "Bitwarden",
     Component: BitwardenSidebarItem,
   });
+  client.addComposerItem({ id: "vault-chip", Component: VaultChip });
   client.addCommandCenterItem({
     id: "unlock",
     title: "Bitwarden: unlock vault",

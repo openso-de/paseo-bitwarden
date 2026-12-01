@@ -1,7 +1,7 @@
 {
   "name": "paseo-bitwarden",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Unlocks a Vaultwarden or Bitwarden vault from Paseo for named secrets and injected environment variables",
   "license": "MIT",
   "keywords": [

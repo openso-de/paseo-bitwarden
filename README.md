@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.15.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.16.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -36,8 +36,10 @@ status indicator are built.
   the unlock form without going through the settings page. The row carries a colored dot: green open,
   red locked.
 - A pill above the composer, next to the other plugin chips, shows a red or green dot and
-  "vault locked" or "vault unlocked", and opens the unlock sheet on a press. **Interface** hides the
-  pill or the sidebar row and can replace the label; the dot always carries the state.
+  "vault locked" or "vault unlocked", and opens the unlock sheet on a press. In draft and New
+  workspace composers, where no agent pill exists, the same state sits in the composer row and opens
+  the unlock sheet as a modal. **Interface** hides the pill or the sidebar row and can replace the
+  label; the dot always carries the state.
 - The status is a plugin subscription, so it changes without a reload or a poll.
 - If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
   notification. Tapping it opens the unlock screen; start the agent again after unlocking. It
