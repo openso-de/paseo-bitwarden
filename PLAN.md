@@ -419,3 +419,8 @@ Testprotokoll (Test-Daemon, kein Vaultwarden nötig):
 
 Test: `effectiveMappings` als reine Funktion (Defaults unverändert, Workspace ersetzt einen Schlüssel und behält die übrigen Defaults, Workspace ergänzt einen Host, unbekannter Workspace nutzt Defaults) — 5/5 grün. Test-Daemon mit `workspaceOverrides` im Settings-Dokument: Plugin lädt, Agent startet, Notification bei gesperrtem Vault, keine Plugin-Fehler.
 
+### 17.14a Nachbesserungen am Settings-Screen (0.14.0)
+
+- **Kein Save-Knopf.** Jede Änderung schreibt nach 700 ms Ruhe automatisch, mit der jeweils aktuellen Revision; beim Verlassen des Screens wird ein ausstehender Stand sofort geschrieben. Fehlgeschlagene Schreibvorgänge zeigen eine Warnzeile.
+- **Projektliste vollständig.** Statt aus `workspaces.list()` (nur Projekte mit Workspace) kommen die Projekte aus `projects.list()`; gefiltert auf `projectKind === "git"`, sortiert nach Anzeigename. Damit erscheinen auch postgres, redis, erpnext usw.
+

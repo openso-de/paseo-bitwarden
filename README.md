@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.13.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.14.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -26,8 +26,8 @@ status indicator are built.
   asks the plugin for that host's credentials, so `git push` works without a token on disk.
 - **Mappings for** switches the two tables between the defaults (all projects) and one project.
   A project entry adds to the defaults or replaces single names for agents in that project; the
-  allowlist stays global. The list shows repository projects only, so Paseo's ad-hoc chat project
-  is not offered.
+  allowlist stays global. The list shows every repository project Paseo knows, whether or not it
+  has a workspace right now, and hides Paseo's ad-hoc chat project.
 - Every issued secret appends one line to `audit.jsonl` (time, agent ID, item name).
 - The session expires after `unlockTtlMinutes` (default 30, `0` keeps it until Paseo restarts), each
   file after `fileTtlSeconds` (default 300, five minutes).
@@ -133,6 +133,9 @@ connected client on subscribe and after every change (unlock, lock, expiry, rest
 The audit log is `<PASEO_HOME>/plugin-data/paseo-bitwarden/audit.jsonl`, one JSON object per line:
 `{"time": "...", "agentId": "...", "item": "..."}`. If the audit write fails, the file is deleted
 again and the tool call fails.
+
+Every change on the settings screen saves itself after a short pause; there is no save button. The
+screen shows a warning when the last change could not be stored.
 
 ## Where things are stored
 

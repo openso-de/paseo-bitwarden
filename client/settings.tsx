@@ -64,22 +64,20 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
   const [scope, setScope] = useState("");
   const clientIdRef = useRef<SettingsInputHandle | null>(null);
   const clientSecretRef = useRef<SettingsInputHandle | null>(null);
+  const revisionRef = useRef<string | null>(null);
+  const pendingRef = useRef<VaultSettingsValues | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    void paseo.workspaces.list().then(
-      (result) => {
-        const byProject = new Map<string, string>();
-        for (const workspace of result.entries) {
-          // Only repositories: Paseo's ad-hoc chat project has no repo to scope to.
-          if (workspace.projectKind !== "git") continue;
-          if (!byProject.has(workspace.projectId)) {
-            byProject.set(workspace.projectId, workspace.projectDisplayName);
-          }
-        }
+    void paseo.projects.list().then(
+      (result) =>
         setProjects(
-          [...byProject.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
-        );
-      },
+          result.projects
+            // Only repositories: Paseo's ad-hoc chat project has no repo to scope to.
+            .filter((project) => project.projectKind === "git")
+            .map((project) => ({ id: project.projectId, name: project.projectDisplayName }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ),
       () => setProjects([]),
     );
   }, [paseo]);
@@ -100,7 +98,21 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
   }
 
   useEffect(() => {
-    if (settings.status === "ready") setDraft((current) => current ?? settings.values);
+    if (settings.status === "ready") {
+      revisionRef.current = settings.revision;
+      setDraft((current) => current ?? settings.values);
+    }
+  }, [settings]);
+
+  // Every change saves itself; the draft is pushed after a short idle.
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      const values = pendingRef.current;
+      const revision = revisionRef.current;
+      pendingRef.current = null;
+      if (values && revision) void settings.save(clean(values), revision);
+    };
   }, [settings]);
 
   const styles = useMemo(
@@ -136,27 +148,43 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
     );
   }
 
+  function persistLater(next: VaultSettingsValues) {
+    pendingRef.current = next;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      const values = pendingRef.current;
+      const revision = revisionRef.current;
+      pendingRef.current = null;
+      if (!values || !revision) return;
+      setSaveFailed(false);
+      void settings.save(clean(values), revision).then((saved) => setSaveFailed(!saved));
+    }, 700);
+  }
+
   function update(patch: Partial<VaultSettingsValues>) {
-    setDraft((current) => (current ? { ...current, ...patch } : current));
+    if (!draft) return;
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    persistLater(next);
   }
 
   function setMapping(which: "envItems" | "gitCredentialItems", next: Record<string, string>) {
-    setDraft((current) => {
-      if (!current) return current;
-      if (!scope) return { ...current, [which]: next };
-      const existing = current.projectOverrides[scope] ?? { envItems: {}, gitCredentialItems: {} };
-      return {
-        ...current,
-        projectOverrides: { ...current.projectOverrides, [scope]: { ...existing, [which]: next } },
-      };
-    });
-  }
-
-  async function save() {
-    if (!draft || settings.status !== "ready") return;
-    setSaveFailed(false);
-    const saved = await settings.save(clean(draft), settings.revision);
-    setSaveFailed(!saved);
+    if (!draft) return;
+    const updated = scope
+      ? {
+          ...draft,
+          projectOverrides: {
+            ...draft.projectOverrides,
+            [scope]: {
+              ...(draft.projectOverrides[scope] ?? { envItems: {}, gitCredentialItems: {} }),
+              [which]: next,
+            },
+          },
+        }
+      : { ...draft, [which]: next };
+    setDraft(updated);
+    persistLater(updated);
   }
 
   return (
@@ -363,13 +391,9 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={!draft}
           />
         </SettingsCard>
-        <SettingsAction
-          label="Configuration"
-          actionLabel={settings.saving ? "Saving..." : "Save"}
-          hint={settings.saveError ?? (saveFailed ? "Save failed" : undefined)}
-          onPress={() => void save()}
-          disabled={!draft || settings.saving}
-        />
+        {saveFailed ? (
+          <Text style={styles.warn}>{settings.saveError ?? "Could not save the last change."}</Text>
+        ) : null}
       </SettingsSection>
 
       <SettingsSection
