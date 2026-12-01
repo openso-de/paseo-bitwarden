@@ -189,6 +189,33 @@ export function VaultSettingsScreen({ theme }: PluginSurfaceProps) {
             disabled={!draft}
           />
         </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Interface" info="Where the plugin shows its state.">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Pill above the composer"
+            hint="A colored dot and the vault state, next to the other plugin chips."
+            value={draft?.showPill ?? true}
+            onValueChange={(showPill) => update({ showPill })}
+            disabled={!draft}
+          />
+          <SettingsSwitch
+            label="Bitwarden row in the sidebar"
+            hint="The footer row with the status dot and the unlock popover."
+            value={draft?.showSidebarItem ?? true}
+            onValueChange={(showSidebarItem) => update({ showSidebarItem })}
+            disabled={!draft}
+          />
+          <SettingsInput
+            label="Pill label"
+            hint="Empty shows 'vault locked' and 'vault unlocked'. A value replaces both, the dot still shows the state."
+            placeholder="vault"
+            initialValue={draft?.pillLabel}
+            onChangeText={(pillLabel) => update({ pillLabel })}
+            disabled={!draft}
+          />
+        </SettingsCard>
         <SettingsAction
           label="Configuration"
           actionLabel={settings.saving ? "Saving..." : "Save"}

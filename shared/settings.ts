@@ -25,6 +25,10 @@ export const vaultSettings = defineSettings({
     /** Store the session key under the daemon home so a restart keeps the vault open. */
     rememberSession: z.boolean().default(false),
     fileTtlSeconds: z.number().int().min(1).default(300),
+    showPill: z.boolean().default(true),
+    showSidebarItem: z.boolean().default(true),
+    /** Empty keeps the state in the label ("vault locked"); a value replaces both labels. */
+    pillLabel: z.string().default(""),
   }),
 });
 

@@ -381,3 +381,13 @@ Test: Subscription über `observePluginRpc` geöffnet, Initialevent `{locked:tru
 - **Status-Chip war am falschen Platz.** `addComposerItem` rendert in der Steuerzeile unter dem Eingabefeld („Bitwarden not set up" neben dem Modell-Picker). Ersetzt durch eine **Composer-Pill** (`addComposerPill`) über dem Eingabefeld, wo auch der DeepSeek-Chip sitzt: farbiger Punkt plus „locked"/„unlocked", Druck öffnet das kompakte Unlock-Panel als Sheet. Die Pill folgt allen Agenten über `paseo.agents.list({ subscribe })` und aktualisiert Titel, Label und Icon bei jedem Status-Event; Hintergrund-Agenten bekommen keine.
 - Der Schalter `showStatusChip` entfällt damit; die Pill ist immer da.
 
+### 17.14 Interface-Schalter (0.10.0)
+
+Drei Felder, damit die Anzeige nicht aufgezwungen ist:
+
+- `showPill` (Default `true`) blendet die Composer-Pill aus (`visible: false`, kein Layoutplatz).
+- `showSidebarItem` (Default `true`) blendet die Sidebar-Zeile aus (Komponente rendert `null`).
+- `pillLabel` (Default `""`) ersetzt „vault locked"/„vault unlocked" durch einen festen Text; leer heißt zustandsabhängig. Der farbige Punkt bleibt in jedem Fall der Statusträger.
+
+Die Pill liest diese Werte über `settingsRpc(vault.id).read` beim Start, bei jedem Status-Event und alle 20 s; die Sidebar-Zeile nutzt `useSettings` und reagiert sofort.
+

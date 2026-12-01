@@ -1,3 +1,4 @@
+import { settingsRpc } from "@getpaseo/plugin";
 import type {
   PluginButtonContentProps,
   PluginButtonIconProps,
@@ -5,10 +6,18 @@ import type {
   PluginClientContext,
 } from "@getpaseo/plugin/client";
 import { View } from "react-native";
+import { vaultSettings } from "../shared/settings";
 import { type VaultStatus, vaultStatusSubscription } from "../shared/vault";
 import { UnlockPanel } from "./unlock-panel";
 
 const NO_INPUT = {};
+/** How often the pill re-reads its label and visibility from the settings. */
+const TICK_MS = 20_000;
+
+interface PillSettings {
+  show: boolean;
+  label: string;
+}
 
 interface Pill {
   workspaceId: string;
@@ -43,10 +52,10 @@ function PillContent({ theme }: PluginButtonContentProps) {
   return <UnlockPanel theme={theme} compact />;
 }
 
-function text(locked: boolean): { label: string; title: string } {
+function text(locked: boolean, custom: string): { label: string; title: string } {
   // The label names what is locked: a bare "locked" next to other chips reads as nothing.
   return {
-    label: locked ? "vault locked" : "vault unlocked",
+    label: custom || (locked ? "vault locked" : "vault unlocked"),
     title: locked ? "Bitwarden vault locked. Open to unlock." : "Bitwarden vault unlocked. Open to lock.",
   };
 }
@@ -61,13 +70,31 @@ export function contributeVaultPill(client: PluginClientContext): () => void {
   const lifetime = new AbortController();
   let stopped = false;
   let status: VaultStatus = { locked: true };
+  let pillSettings: PillSettings = { show: true, label: "" };
 
   const apply = () => {
-    const { label, title } = text(status.locked);
+    const { label, title } = text(status.locked, pillSettings.label);
     for (const pill of pills.values()) {
-      pill.registration.update({ icon: makeDot(status.locked), label, title });
+      pill.registration.update({
+        visible: pillSettings.show,
+        icon: makeDot(status.locked),
+        label,
+        title,
+      });
     }
   };
+
+  async function readPillSettings(): Promise<void> {
+    try {
+      const result = await client.rpc(settingsRpc(vaultSettings.id).read, {});
+      if (result.status !== "ready") return;
+      const parsed = vaultSettings.schema.safeParse(result.values);
+      if (!parsed.success) return;
+      pillSettings = { show: parsed.data.showPill, label: parsed.data.pillLabel.trim() };
+    } catch {
+      // Keep the last known settings.
+    }
+  }
 
   const remove = (agentId: string) => {
     pills.get(agentId)?.registration.remove();
@@ -85,7 +112,7 @@ export function contributeVaultPill(client: PluginClientContext): () => void {
     if (current && current.workspaceId === workspaceId) return;
     current?.registration.remove();
 
-    const { label, title } = text(status.locked);
+    const { label, title } = text(status.locked, pillSettings.label);
     pills.set(agent.id, {
       workspaceId,
       registration: client.addComposerPill({
@@ -96,6 +123,7 @@ export function contributeVaultPill(client: PluginClientContext): () => void {
           title,
           icon: makeDot(status.locked),
           label,
+          visible: pillSettings.show,
           behavior: { kind: "popover", Content: PillContent },
         },
       }),
@@ -106,6 +134,11 @@ export function contributeVaultPill(client: PluginClientContext): () => void {
     status = event;
     apply();
   });
+
+  void readPillSettings().then(apply, () => undefined);
+  const timer = setInterval(() => {
+    void readPillSettings().then(apply, () => undefined);
+  }, TICK_MS);
 
   void client.paseo.agents
     .list({ subscribe: {}, signal: lifetime.signal })
@@ -132,6 +165,7 @@ export function contributeVaultPill(client: PluginClientContext): () => void {
   return () => {
     stopped = true;
     lifetime.abort();
+    clearInterval(timer);
     void handle.release();
     for (const pill of pills.values()) pill.registration.remove();
     pills.clear();

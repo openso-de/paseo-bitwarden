@@ -5,7 +5,7 @@ as short-lived files. Vaultwarden is the self-hosted server this was built and t
 Bitwarden cloud works too, as long as the account has no device verification and either no two-step
 login or API-key login turned on.
 
-**Status 0.9.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
+**Status 0.10.0.** Unlock, agent tools, file output, audit, a remembered unlock, an unlock surface,
 environment injection, a lock notification, a Git credential helper, API-key login, and a live
 status indicator are built.
 
@@ -32,7 +32,8 @@ status indicator are built.
   the unlock form without going through the settings page. The row carries a colored dot: green open,
   red locked.
 - A pill above the composer, next to the other plugin chips, shows a red or green dot and
-  "vault locked" or "vault unlocked", and opens the unlock sheet on a press.
+  "vault locked" or "vault unlocked", and opens the unlock sheet on a press. **Interface** hides the
+  pill or the sidebar row and can replace the label; the dot always carries the state.
 - The status is a plugin subscription, so it changes without a reload or a poll.
 - If an agent starts while the vault is locked and environment variables are mapped, Paseo shows a
   notification. Tapping it opens the unlock screen; start the agent again after unlocking. It
@@ -70,6 +71,10 @@ any two-step prompt, because the API key acts as the second factor. It does **no
 password: the vault is end-to-end encrypted, so `bw unlock` still needs it. An account without a
 master password, such as an SSO-only login, cannot be unlocked by the CLI at all, with or without an
 API key. Without both variables the unlock fails with `api_key_missing`.
+
+**Interface** has two switches: the composer pill and the sidebar row can each be hidden. **Pill
+label** replaces "vault locked" and "vault unlocked" with one fixed word; leave it empty to keep the
+state in the label, since the dot alone is the only color signal.
 
 **Remember the unlock** stores the session key as `0600` under
 `<PASEO_HOME>/plugin-data/paseo-bitwarden/session.json`, so a daemon or plugin restart comes back
